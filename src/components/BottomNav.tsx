@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router';
+import { NavLink, useLocation } from 'react-router';
 import contestActiveIcon from '../assets/icons/nav/contest-active.svg';
 import contestIcon from '../assets/icons/nav/contest.svg';
 import exploreActiveIcon from '../assets/icons/nav/explore-active.svg';
@@ -27,6 +27,13 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 export function BottomNav() {
+  const { pathname } = useLocation();
+
+  // 보고 있는 탭을 다시 누르면 주소가 그대로라 ScrollToTop이 동작하지 않으므로 여기서 맨 위로 올림
+  const scrollToTopIfCurrent = (to: string) => {
+    if (pathname === to) window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
     <nav className={styles.nav} aria-label="주요 메뉴">
       {NAV_ITEMS.map(({ to, label, icon, activeIcon }) => (
@@ -34,6 +41,7 @@ export function BottomNav() {
           key={to}
           to={to}
           end={to === '/'}
+          onClick={() => scrollToTopIfCurrent(to)}
           className={({ isActive }) => (isActive ? `${styles.item} ${styles.active}` : styles.item)}
         >
           {({ isActive }) => (
