@@ -404,3 +404,25 @@
   color: #777879;
   cursor: pointer;
 }
+
+/* 포트폴리오 탭 안의 불러오는 중 · 빈 목록 · 에러 안내 */
+.tabStatus {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 40px 0 24px;
+  font-size: 13px;
+  color: #8f8f8f;
+  text-align: center;
+}
+
+.tabStatus p {
+  margin: 0;
+}
+
+/* 다음 페이지 요청 지점 (보이지 않는 1px 영역) */
+.moreTrigger {
+  height: 1px;
+}

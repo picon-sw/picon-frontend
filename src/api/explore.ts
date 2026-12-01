@@ -145,3 +145,40 @@ export async function fetchExpertDetail(expertId: number) {
   if (!data.result) throw new Error('전문가 상세 정보 응답이 비어 있습니다.');
   return data.result;
 }
+
+// ---- 전문가 포트폴리오 목록 (작가 프로필) ----
+
+export interface ExpertPortfolioImage {
+  // 탐색 메인(/portfolio-images)의 imageId와 같은 값
+  imageId: number;
+  // Pre-signed URL (10분 유효). 저장해 두지 말고 화면에 바로 사용
+  imageUrl: string;
+  specialty: ExploreSpecialty;
+  createdAt: string;
+}
+
+export interface ExpertPortfolioPage {
+  content: ExpertPortfolioImage[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  last: boolean;
+}
+
+export interface ExpertPortfolioQuery {
+  // 0부터 시작
+  page: number;
+  // 서버 기본값 10, 최댓값 100
+  size: number;
+}
+
+// 작가의 포트폴리오 사진 (등록 최신순). specialty를 보내지 않아 촬영·편집 전체
+export async function fetchExpertPortfolio(expertId: number, query: ExpertPortfolioQuery) {
+  const { data } = await client.get<ApiResponse<ExpertPortfolioPage>>(
+    `/experts/${expertId}/images`,
+    { params: query },
+  );
+  if (!data.result) throw new Error('포트폴리오 목록 응답이 비어 있습니다.');
+  return data.result;
+}

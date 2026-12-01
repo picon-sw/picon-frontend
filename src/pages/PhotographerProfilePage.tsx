@@ -1,7 +1,13 @@
 import axios from 'axios';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { fetchExpertDetail, SPECIALTY_LABEL, type ExpertDetail } from '../api/explore';
+import {
+  fetchExpertDetail,
+  fetchExpertPortfolio,
+  SPECIALTY_LABEL,
+  type ExpertDetail,
+  type ExpertPortfolioImage,
+} from '../api/explore';
 import { shortenRegionName } from '../api/places';
 import backIcon from '../assets/icons/request/arrow-left.svg';
 import starIcon from '../assets/icons/explore/star.svg';
@@ -11,7 +17,6 @@ import starFilledIcon from '../assets/icons/profile/star-filled.svg';
 import starLargeIcon from '../assets/icons/profile/star-large.svg';
 import userIcon from '../assets/icons/profile/user.svg';
 import { SortDropdown } from '../components/SortDropdown';
-import { DEMO_PORTFOLIO_IMAGES } from '../constants/demoImages';
 import styles from './PhotographerProfilePage.module.css';
 
 type ProfileTab = 'portfolio' | 'review';
@@ -65,11 +70,8 @@ const SAMPLE_REVIEWS: Review[] = [
   },
 ];
 
-// TODO: 포트폴리오 API(/experts/{id}/images) 연동 시 교체 (시연용 사진)
-const SAMPLE_PORTFOLIO = DEMO_PORTFOLIO_IMAGES.map((imageUrl, index) => ({
-  id: index + 1,
-  imageUrl,
-}));
+// 포트폴리오 한 번에 불러오는 사진 수 (2열이라 짝수, 서버 최댓값 100)
+const PORTFOLIO_PAGE_SIZE = 20;
 
 // 예: 촬영 / 촬영·편집
 function formatFields({ specialties }: ExpertDetail): string {
@@ -116,6 +118,114 @@ function ProfileAvatar({ imageUrl }: ProfileAvatarProps) {
     <img className={styles.avatar} src={imageUrl} alt="" onError={() => setFailed(true)} />
   ) : (
     <span className={`${styles.avatar} ${styles.avatarEmpty}`} />
+  );
+}
+
+interface PortfolioItemProps {
+  imageUrl: string;
+}
+
+// 사진을 못 불러오면(Pre-signed URL 만료 등) 테두리만 있는 빈 칸
+function PortfolioItem({ imageUrl }: PortfolioItemProps) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <li className={failed ? `${styles.portfolioItem} ${styles.imageEmpty}` : styles.portfolioItem}>
+      {!failed && <img src={imageUrl} alt="" loading="lazy" onError={() => setFailed(true)} />}
+    </li>
+  );
+}
+
+type PortfolioStatus = 'loading' | 'done' | 'error';
+
+interface PortfolioTabProps {
+  expertId: number;
+  hidden: boolean;
+}
+
+// 포트폴리오 탭. 리뷰 탭에 갔다 와도 받은 사진을 유지하도록 숨기기만 함
+// 작가가 바뀌면 key로 새로 만들어져 첫 페이지부터 조회
+function PortfolioTab({ expertId, hidden }: PortfolioTabProps) {
+  const [images, setImages] = useState<ExpertPortfolioImage[]>([]);
+  // 불러올 페이지 (0부터). 바뀌면 그 페이지를 요청
+  const [page, setPage] = useState(0);
+  const [last, setLast] = useState(false);
+  const [status, setStatus] = useState<PortfolioStatus>('loading');
+  // 다시 시도할 때 같은 페이지를 한 번 더 요청하기 위한 값
+  const [retryCount, setRetryCount] = useState(0);
+  const moreTriggerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // 화면을 떠난 뒤 늦게 온 응답은 무시
+    let ignore = false;
+    fetchExpertPortfolio(expertId, { page, size: PORTFOLIO_PAGE_SIZE })
+      .then((result) => {
+        if (ignore) return;
+        setImages((prev) => (page === 0 ? result.content : [...prev, ...result.content]));
+        setLast(result.last);
+        setStatus('done');
+      })
+      .catch(() => {
+        // 404 · 400은 상세 정보도 같은 결과라 화면 전체가 '찾을 수 없음'으로 바뀜
+        // 401은 client에서 재발급 → 실패하면 로그인 화면으로 이동
+        // 500 · 네트워크 오류: 다시 시도
+        if (!ignore) setStatus('error');
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [expertId, page, retryCount]);
+
+  // 목록 끝이 화면에 보이면 다음 페이지 요청 (숨겨진 동안은 보이지 않아 요청하지 않음)
+  useEffect(() => {
+    const trigger = moreTriggerRef.current;
+    if (!trigger || status !== 'done' || last) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setStatus('loading');
+        setPage((prev) => prev + 1);
+      }
+    });
+    observer.observe(trigger);
+    return () => observer.disconnect();
+  }, [status, last]);
+
+  const retry = () => {
+    setStatus('loading');
+    setRetryCount((prev) => prev + 1);
+  };
+
+  return (
+    <div hidden={hidden}>
+      {images.length > 0 && (
+        <ul className={styles.portfolio} aria-label="포트폴리오">
+          {images.map(({ imageId, imageUrl }) => (
+            <PortfolioItem key={imageId} imageUrl={imageUrl} />
+          ))}
+        </ul>
+      )}
+
+      {status === 'loading' && <p className={styles.tabStatus}>불러오는 중…</p>}
+
+      {status === 'error' && (
+        <div className={styles.tabStatus} role="alert">
+          <p>
+            {images.length > 0
+              ? '다음 사진을 불러오지 못했어요.'
+              : '포트폴리오를 불러오지 못했어요.'}
+          </p>
+          <button type="button" className={styles.retryButton} onClick={retry}>
+            다시 시도
+          </button>
+        </div>
+      )}
+
+      {status === 'done' && images.length === 0 && (
+        <p className={styles.tabStatus}>아직 등록된 포트폴리오가 없어요.</p>
+      )}
+
+      {/* 화면에 보이면 다음 페이지를 불러오는 표시 지점 */}
+      {status === 'done' && !last && <div ref={moreTriggerRef} className={styles.moreTrigger} />}
+    </div>
   );
 }
 
@@ -231,8 +341,7 @@ export function PhotographerProfilePage() {
 
   const { expert } = current;
   const { nickname, rating, reviewCount, introduction, reviewSummary, profileImage } = expert;
-  // TODO: 포트폴리오 · 리뷰 목록 API 연동 시 교체
-  const portfolio = SAMPLE_PORTFOLIO;
+  // TODO: 리뷰 목록 API 연동 시 교체
   const reviews = SAMPLE_REVIEWS;
 
   // 날짜 문자열(YYYY.MM.DD)은 그대로 비교해도 순서가 맞음
@@ -309,20 +418,9 @@ export function PhotographerProfilePage() {
         ))}
       </div>
 
-      {tab === 'portfolio' ? (
-        <ul className={styles.portfolio} aria-label="포트폴리오">
-          {portfolio.map(({ id, imageUrl }) => (
-            <li
-              key={id}
-              className={
-                imageUrl ? styles.portfolioItem : `${styles.portfolioItem} ${styles.imageEmpty}`
-              }
-            >
-              {imageUrl && <img src={imageUrl} alt="" />}
-            </li>
-          ))}
-        </ul>
-      ) : (
+      <PortfolioTab key={expert.expertId} expertId={expert.expertId} hidden={tab !== 'portfolio'} />
+
+      {tab === 'review' && (
         <section className={styles.reviewSection} aria-label="리뷰">
           <p className={styles.reviewSummary}>
             <img src={starLargeIcon} alt="" />
@@ -371,7 +469,7 @@ export function PhotographerProfilePage() {
       )}
 
       {/* 하단바 바로 위에 고정 */}
-      {/* 의뢰 쪽 작가 정보로 바로 의뢰 (같은 작가가 없으면 일반 의뢰) */}
+      {/* 바로 의뢰하기 (지정 의뢰 API가 생기기 전까지는 일반 의뢰로 이동) */}
       <div className={styles.actions}>
         <button type="button" className={styles.requestButton} onClick={requestDirectly}>
           바로 의뢰하기
