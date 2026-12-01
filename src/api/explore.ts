@@ -12,7 +12,8 @@ export interface PortfolioImage {
   // S3 Pre-signed URL (10분 유효). 저장해 두지 말고 화면에 바로 사용
   imageUrl: string;
   specialty: ExploreSpecialty;
-  // TODO: 백엔드에서 작가 프로필 사진(expertProfileImageUrl) 추가 예정
+  // 작가 프로필 사진 (Pre-signed URL). 없으면 null
+  expertProfileImageUrl: string | null;
 }
 
 export interface PortfolioImagePage {
