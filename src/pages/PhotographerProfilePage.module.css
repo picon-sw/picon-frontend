@@ -374,3 +374,33 @@
   color: #70b9df;
   text-decoration: none;
 }
+
+/* 불러오는 중 · 에러 안내 */
+.status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 120px 0 24px;
+  font-size: 13px;
+  color: #8f8f8f;
+  text-align: center;
+}
+
+.status p {
+  margin: 0;
+}
+
+.retryButton {
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid #d9d9d9;
+  border-radius: 15px;
+  background-color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #777879;
+  cursor: pointer;
+}

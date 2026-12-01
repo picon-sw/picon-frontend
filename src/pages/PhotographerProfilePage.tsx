@@ -1,5 +1,8 @@
-import { useState } from 'react';
+import axios from 'axios';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { fetchExpertDetail, SPECIALTY_LABEL, type ExpertDetail } from '../api/explore';
+import { shortenRegionName } from '../api/places';
 import backIcon from '../assets/icons/request/arrow-left.svg';
 import starIcon from '../assets/icons/explore/star.svg';
 import aiSparkleIcon from '../assets/icons/profile/ai-sparkle.svg';
@@ -7,9 +10,8 @@ import heartIcon from '../assets/icons/profile/heart-black.svg';
 import starFilledIcon from '../assets/icons/profile/star-filled.svg';
 import starLargeIcon from '../assets/icons/profile/star-large.svg';
 import userIcon from '../assets/icons/profile/user.svg';
-import { findExpertByName } from '../api/experts';
 import { SortDropdown } from '../components/SortDropdown';
-import { DEMO_PORTFOLIO_IMAGES, DEMO_PROFILE_IMAGES } from '../constants/demoImages';
+import { DEMO_PORTFOLIO_IMAGES } from '../constants/demoImages';
 import styles from './PhotographerProfilePage.module.css';
 
 type ProfileTab = 'portfolio' | 'review';
@@ -26,31 +28,13 @@ interface Review {
   content: string;
 }
 
-interface PhotographerProfile {
-  id: number;
-  name: string;
-  rating: number;
-  reviewCount: number;
-  field: string;
-  specialties: string[];
-  price: number;
-  career: string;
-  region: string;
-  introduction: string;
-  aiReviewSummary: string;
-  // 백엔드에서 받은 이미지 URL. 없으면 빈 칸으로 표시
-  profileImageUrl?: string;
-  portfolio: { id: number; imageUrl?: string }[];
-  reviews: Review[];
-}
-
 const REVIEW_SORT_OPTIONS: { value: ReviewSort; label: string }[] = [
   { value: 'latest', label: '최신순' },
   { value: 'ratingHigh', label: '별점 높은순' },
   { value: 'ratingLow', label: '별점 낮은순' },
 ];
 
-// TODO: API 연동 시 교체 (임시 데이터 — 검색 결과 화면의 작가 id와 맞춤, 리뷰는 Figma 예시)
+// TODO: 리뷰 목록 API(/experts/{id}/reviews) 연동 시 교체 (임시 데이터 — Figma 예시)
 const SAMPLE_REVIEWS: Review[] = [
   {
     id: 1,
@@ -81,85 +65,64 @@ const SAMPLE_REVIEWS: Review[] = [
   },
 ];
 
-// TODO: 시연용 사진 (API 연동 시 imageUrl 삭제)
+// TODO: 포트폴리오 API(/experts/{id}/images) 연동 시 교체 (시연용 사진)
 const SAMPLE_PORTFOLIO = DEMO_PORTFOLIO_IMAGES.map((imageUrl, index) => ({
   id: index + 1,
   imageUrl,
 }));
 
-const SAMPLE_INTRODUCTION =
-  '자연스러운 표정과 분위기를 담는 사진작가입니다.\n소중한 순간을 편안하게 기록해 드려요.';
+// 예: 촬영 / 촬영·편집
+function formatFields({ specialties }: ExpertDetail): string {
+  return specialties.map(({ name }) => SPECIALTY_LABEL[name]).join('·');
+}
 
-const SAMPLE_AI_SUMMARY =
-  '자연스러운 사진 분위기와 친절한 촬영 진행에 대한 긍정적인 평가가 많아요. 특히 포즈 안내가 편안하다는 후기가 자주 언급돼요.';
+// 예: 촬영 · 졸업사진 / 프로필사진 (사진 스타일이 없으면 분야만)
+function formatSpecialtyLine(expert: ExpertDetail): string {
+  const styleNames = expert.photoStyles.map(({ name }) => name).join(' / ');
+  return [formatFields(expert), styleNames].filter(Boolean).join(' · ');
+}
 
-const PHOTOGRAPHERS: PhotographerProfile[] = [
-  {
-    id: 1,
-    name: '서하 작가',
-    rating: 4.9,
-    reviewCount: 182,
-    region: '서울 마포구',
-    price: 80000,
-    career: '2년',
-  },
-  {
-    id: 2,
-    name: '지훈 작가',
-    rating: 4.8,
-    reviewCount: 30,
-    region: '서울 서초구',
-    price: 70000,
-    career: '4년',
-  },
-  {
-    id: 3,
-    name: '무드필름',
-    rating: 4.7,
-    reviewCount: 96,
-    region: '서울 성동구',
-    price: 90000,
-    career: '6년',
-  },
-  {
-    id: 4,
-    name: '아리 작가',
-    rating: 4.5,
-    reviewCount: 12,
-    region: '서울 강남구',
-    price: 50000,
-    career: '1년',
-  },
-  // 탐색 메인 화면에만 나오는 작가 (검색 결과에는 없음)
-  {
-    id: 5,
-    name: '윤슬 작가',
-    rating: 4.8,
-    reviewCount: 64,
-    region: '서울 용산구',
-    price: 100000,
-    career: '3년',
-  },
-  {
-    id: 6,
-    name: '이젤 작가',
-    rating: 4.6,
-    reviewCount: 41,
-    region: '경기도 성남시',
-    price: 60000,
-    career: '5년',
-  },
-].map((base) => ({
-  ...base,
-  field: '촬영',
-  specialties: ['졸업사진', '프로필사진'],
-  introduction: SAMPLE_INTRODUCTION,
-  aiReviewSummary: SAMPLE_AI_SUMMARY,
-  portfolio: SAMPLE_PORTFOLIO,
-  reviews: SAMPLE_REVIEWS,
-  // TODO: 시연용 사진 (API 연동 시 삭제)
-  profileImageUrl: DEMO_PROFILE_IMAGES[base.id],
-}));
+// 가격대: 가장 낮은 분야 기본 가격 (예: 80,000원~)
+// TODO: 촬영·편집 가격이 둘 다 있을 때 어느 값을 보여줄지 기획 확정 후 반영
+function formatPriceRange({ specialties }: ExpertDetail): string {
+  if (specialties.length === 0) return '-';
+  const price = Math.min(...specialties.map(({ basePrice }) => basePrice));
+  return `${price.toLocaleString('ko-KR')}원~`;
+}
+
+function formatCareer({ careerYears }: ExpertDetail): string {
+  return careerYears < 1 ? '1년 미만' : `${careerYears}년`;
+}
+
+// 첫 번째 활동 지역 (예: 서울 강남구). 지역 코드순이라 대표 지역이라는 뜻은 아님
+function formatRegion({ regions }: ExpertDetail): string {
+  return regions[0] ? shortenRegionName(regions[0].name) : '-';
+}
+
+// 주소의 작가 id가 양의 정수가 아니면 서버도 400이라 요청하지 않음
+function parseExpertId(value: string | undefined): number | null {
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+interface ProfileAvatarProps {
+  imageUrl: string | null;
+}
+
+// 프로필 사진이 없거나 못 불러오면(Pre-signed URL 만료 등) 빈 동그라미
+function ProfileAvatar({ imageUrl }: ProfileAvatarProps) {
+  const [failed, setFailed] = useState(false);
+  return imageUrl && !failed ? (
+    <img className={styles.avatar} src={imageUrl} alt="" onError={() => setFailed(true)} />
+  ) : (
+    <span className={`${styles.avatar} ${styles.avatarEmpty}`} />
+  );
+}
+
+// 작가 id별 조회 결과. 지금 주소의 id와 다르면 불러오는 중으로 봄
+type DetailState =
+  | { expertId: number; status: 'done'; expert: ExpertDetail }
+  | { expertId: number; status: 'notFound' | 'error' };
 
 interface StarsProps {
   rating: number;
@@ -181,13 +144,38 @@ function Stars({ rating }: StarsProps) {
 
 export function PhotographerProfilePage() {
   const { photographerId } = useParams();
+  const expertId = parseExpertId(photographerId);
   const navigate = useNavigate();
   const location = useLocation();
   const [tab, setTab] = useState<ProfileTab>('portfolio');
   const [reviewSort, setReviewSort] = useState<ReviewSort>('latest');
+  const [detail, setDetail] = useState<DetailState | null>(null);
+  // 다시 시도할 때 같은 작가를 한 번 더 요청하기 위한 값
+  const [retryCount, setRetryCount] = useState(0);
 
-  // TODO: API 연동 시 id로 작가 정보 요청
-  const photographer = PHOTOGRAPHERS.find(({ id }) => String(id) === photographerId);
+  useEffect(() => {
+    if (expertId === null) return;
+    // 다른 작가 프로필로 넘어간 뒤 늦게 온 응답은 무시
+    let ignore = false;
+    fetchExpertDetail(expertId)
+      .then((expert) => {
+        if (!ignore) setDetail({ expertId, status: 'done', expert });
+      })
+      .catch((error: unknown) => {
+        if (ignore) return;
+        // 404: 없거나 조회할 수 없는 작가, 400: 잘못된 id → 찾을 수 없음 화면
+        // 401은 client에서 재발급 → 실패하면 로그인 화면으로 이동
+        // 500 · 네트워크 오류: 다시 시도
+        const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+        const notFound = status === 404 || status === 400;
+        setDetail({ expertId, status: notFound ? 'notFound' : 'error' });
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [expertId, retryCount]);
+
+  const current = detail && detail.expertId === expertId ? detail : null;
 
   // 들어온 화면으로 돌아가기. 주소로 바로 들어온 경우(이전 화면 없음)는 탐색 메인으로
   const goBack = () => {
@@ -195,7 +183,25 @@ export function PhotographerProfilePage() {
     else navigate(-1);
   };
 
-  if (!photographer) {
+  const retry = () => {
+    setDetail(null);
+    setRetryCount((prev) => prev + 1);
+  };
+
+  const header = (
+    <header className={styles.header}>
+      <button type="button" className={styles.back} aria-label="뒤로 가기" onClick={goBack}>
+        <img src={backIcon} alt="" />
+      </button>
+      <h1 className={styles.title}>SEARCH</h1>
+      {/* TODO: 찜하기 API가 정해지면 isFavorite 표시 · 찜하기 기능 */}
+      <button type="button" className={styles.like} aria-label="찜하기">
+        <img src={heartIcon} alt="" />
+      </button>
+    </header>
+  );
+
+  if (expertId === null || current?.status === 'notFound') {
     return (
       <main className={styles.notFound}>
         <p>작가 정보를 찾을 수 없어요.</p>
@@ -204,21 +210,30 @@ export function PhotographerProfilePage() {
     );
   }
 
-  const {
-    name,
-    rating,
-    reviewCount,
-    field,
-    specialties,
-    price,
-    career,
-    region,
-    introduction,
-    aiReviewSummary,
-    profileImageUrl,
-    portfolio,
-    reviews,
-  } = photographer;
+  // 불러오는 중(current 없음) · 에러
+  if (current?.status !== 'done') {
+    return (
+      <main className={styles.page}>
+        {header}
+        {current ? (
+          <div className={styles.status} role="alert">
+            <p>작가 정보를 불러오지 못했어요.</p>
+            <button type="button" className={styles.retryButton} onClick={retry}>
+              다시 시도
+            </button>
+          </div>
+        ) : (
+          <p className={styles.status}>불러오는 중…</p>
+        )}
+      </main>
+    );
+  }
+
+  const { expert } = current;
+  const { nickname, rating, reviewCount, introduction, reviewSummary, profileImage } = expert;
+  // TODO: 포트폴리오 · 리뷰 목록 API 연동 시 교체
+  const portfolio = SAMPLE_PORTFOLIO;
+  const reviews = SAMPLE_REVIEWS;
 
   // 날짜 문자열(YYYY.MM.DD)은 그대로 비교해도 순서가 맞음
   const sortedReviews = [...reviews].sort((a, b) => {
@@ -227,10 +242,9 @@ export function PhotographerProfilePage() {
     return b.date.localeCompare(a.date);
   });
 
-  // 의뢰 쪽 작가 정보로 바로 의뢰 (TODO: API 연동 시 같은 작가 id 사용)
+  // TODO: 지정 의뢰 생성 API가 생기면 expertId를 넘겨 바로 의뢰 (지금은 일반 의뢰로 이동)
   const requestDirectly = () => {
-    const expert = findExpertByName(name);
-    navigate(expert ? `/requests/new?expert=${expert.id}` : '/requests/new');
+    navigate('/requests/new');
   };
 
   const tabs: { value: ProfileTab; label: string }[] = [
@@ -240,26 +254,14 @@ export function PhotographerProfilePage() {
 
   return (
     <main className={styles.page}>
-      <header className={styles.header}>
-        <button type="button" className={styles.back} aria-label="뒤로 가기" onClick={goBack}>
-          <img src={backIcon} alt="" />
-        </button>
-        <h1 className={styles.title}>SEARCH</h1>
-        {/* TODO: 찜하기 기능은 이후 이슈에서 */}
-        <button type="button" className={styles.like} aria-label="찜하기">
-          <img src={heartIcon} alt="" />
-        </button>
-      </header>
+      {header}
 
       <section className={styles.profile}>
-        {profileImageUrl ? (
-          <img className={styles.avatar} src={profileImageUrl} alt="" />
-        ) : (
-          <span className={`${styles.avatar} ${styles.avatarEmpty}`} />
-        )}
+        <ProfileAvatar key={profileImage ?? 'none'} imageUrl={profileImage} />
 
         <div className={styles.info}>
-          <p className={styles.name}>{name}</p>
+          {/* TODO: "작가" 호칭을 붙일지 기획 회의 후 결정 (지금은 닉네임만) */}
+          <p className={styles.name}>{nickname}</p>
           <p className={styles.rating}>
             <img src={starIcon} alt="" />
             <span aria-label={`평점 ${rating}`}>{rating.toFixed(1)}</span>
@@ -267,32 +269,30 @@ export function PhotographerProfilePage() {
               ({reviewCount})
             </span>
           </p>
-          <p className={styles.specialty}>
-            {field} · {specialties.join(' / ')}
-          </p>
+          <p className={styles.specialty}>{formatSpecialtyLine(expert)}</p>
 
           <dl className={styles.details}>
             <div>
               <dt>분야</dt>
-              <dd>{field}</dd>
+              <dd>{formatFields(expert) || '-'}</dd>
             </div>
             <div>
               <dt>가격대</dt>
-              <dd>{price.toLocaleString('ko-KR')}원~</dd>
+              <dd>{formatPriceRange(expert)}</dd>
             </div>
             <div>
               <dt>경력</dt>
-              <dd>{career}</dd>
+              <dd>{formatCareer(expert)}</dd>
             </div>
             <div>
               <dt>지역</dt>
-              <dd>{region}</dd>
+              <dd>{formatRegion(expert)}</dd>
             </div>
           </dl>
         </div>
       </section>
 
-      <p className={styles.introduction}>{introduction}</p>
+      {introduction && <p className={styles.introduction}>{introduction}</p>}
 
       <div className={styles.tabs} role="tablist">
         {tabs.map(({ value, label }) => (
@@ -330,13 +330,16 @@ export function PhotographerProfilePage() {
             <span>리뷰 {reviewCount}개</span>
           </p>
 
-          <div className={styles.aiSummary}>
-            <p className={styles.aiTitle}>
-              <img src={aiSparkleIcon} alt="" />
-              AI 리뷰 요약
-            </p>
-            <p className={styles.aiText}>{aiReviewSummary}</p>
-          </div>
+          {/* 아직 요약이 없으면(null) 상자를 숨김 */}
+          {reviewSummary && (
+            <div className={styles.aiSummary}>
+              <p className={styles.aiTitle}>
+                <img src={aiSparkleIcon} alt="" />
+                AI 리뷰 요약
+              </p>
+              <p className={styles.aiText}>{reviewSummary}</p>
+            </div>
+          )}
 
           <div className={styles.reviewHeader}>
             <h2 className={styles.reviewTitle}>사용자 리뷰</h2>
