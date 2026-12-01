@@ -1,17 +1,24 @@
+import { client, type ApiResponse } from './client';
+
 // 촬영 지역 (시·군·구 검색 + 상세 주소)
-// TODO: API 나오면 searchRegions 안만 client.get('/regions', { params: { q } })로 교체
-//       (지금은 예시 데이터, 전문가 수도 서버에서 받기)
 
 // 검색 결과 한 줄: 시·군·구와 그 지역에서 활동 중인 전문가 수
 export interface Region {
+  // 시·군·구 코드 (작가 추천 조회 · 요청서 보내기에서 사용)
+  regionCode: number;
+  // 짧은 시·도 이름 (예: 서울)
   sido: string;
+  // 시·군·구가 없는 지역(세종)은 빈 문자열
   sigungu: string;
-  // 지금 요청을 받을 수 있는 전문가 수
+  // 검색에 노출되는 전문가 중 이 지역을 활동 지역으로 등록한 수 (일정·요청 가능 여부는 반영 안 됨)
   activeExpertCount: number;
 }
 
 // 요청서에 담는 촬영 지역 (상세 주소는 작가에게 전달됨)
 export interface ShootLocation {
+  // 지역 검색으로 고른 경우에만 있음
+  // TODO: 작가 지역으로 바로 의뢰(ExpertRegionSheet)도 API 연동 때 코드 받기
+  regionCode?: number;
   sido: string;
   sigungu: string;
   detail: string;
@@ -19,110 +26,75 @@ export interface ShootLocation {
 
 // 검색 결과에 보여 줄 지역 (예: 서울 마포구)
 export function formatRegion({ sido, sigungu }: Pick<Region, 'sido' | 'sigungu'>): string {
-  return `${sido} ${sigungu}`;
+  return sigungu ? `${sido} ${sigungu}` : sido;
 }
 
 // 요청서 · 요약에 보여 줄 촬영 지역 (예: 마포구 경의선책거리)
-export function formatLocation({ sigungu, detail }: ShootLocation): string {
-  return `${sigungu} ${detail}`;
+export function formatLocation({ sido, sigungu, detail }: ShootLocation): string {
+  return `${sigungu || sido} ${detail}`;
 }
 
-interface SidoGroup {
-  sido: string;
-  // 검색할 때 같이 찾는 이름 (예: 서울시, 서울특별시)
-  aliases: string[];
-  regions: [sigungu: string, activeExpertCount: number][];
+// 서버의 시·도 이름 → 화면에 보여 줄 짧은 이름
+const SHORT_SIDO_NAMES: Record<string, string> = {
+  서울특별시: '서울',
+  부산광역시: '부산',
+  대구광역시: '대구',
+  인천광역시: '인천',
+  대전광역시: '대전',
+  울산광역시: '울산',
+  세종특별자치시: '세종',
+  경기도: '경기',
+  강원특별자치도: '강원',
+  충청북도: '충북',
+  충청남도: '충남',
+  전북특별자치도: '전북',
+  전남광주통합특별시: '전남광주',
+  경상북도: '경북',
+  경상남도: '경남',
+  제주특별자치도: '제주',
+};
+
+// 예: 서울특별시 → 서울 (표에 없는 이름은 그대로)
+export function toShortSido(firstDepth: string): string {
+  return SHORT_SIDO_NAMES[firstDepth] ?? firstDepth;
 }
 
-const SIDO_GROUPS: SidoGroup[] = [
-  {
-    sido: '서울',
-    aliases: ['서울시', '서울특별시'],
-    regions: [
-      ['강남구', 18],
-      ['강동구', 6],
-      ['강북구', 3],
-      ['강서구', 7],
-      ['관악구', 5],
-      ['광진구', 9],
-      ['구로구', 4],
-      ['금천구', 0],
-      ['노원구', 5],
-      ['도봉구', 2],
-      ['동대문구', 4],
-      ['동작구', 6],
-      ['마포구', 12],
-      ['서대문구', 8],
-      ['서초구', 11],
-      ['성동구', 14],
-      ['성북구', 5],
-      ['송파구', 10],
-      ['양천구', 3],
-      ['영등포구', 7],
-      ['용산구', 13],
-      ['은평구', 4],
-      ['종로구', 9],
-      ['중구', 6],
-      ['중랑구', 1],
-    ],
-  },
-  {
-    sido: '경기',
-    aliases: ['경기도'],
-    regions: [
-      ['고양시 덕양구', 4],
-      ['고양시 일산동구', 5],
-      ['고양시 일산서구', 3],
-      ['성남시 분당구', 8],
-      ['수원시 영통구', 6],
-      ['용인시 수지구', 4],
-      ['파주시', 2],
-    ],
-  },
-  {
-    sido: '인천',
-    aliases: ['인천시', '인천광역시'],
-    regions: [
-      ['연수구', 5],
-      ['중구', 2],
-    ],
-  },
-  {
-    sido: '부산',
-    aliases: ['부산시', '부산광역시'],
-    regions: [
-      ['해운대구', 7],
-      ['수영구', 4],
-      ['부산진구', 3],
-    ],
-  },
-];
+// 서버 검색어 길이 제한 (넘으면 400)
+export const REGION_KEYWORD_MAX_LENGTH = 20;
 
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-const compact = (text: string) => text.replace(/\s/g, '');
+interface RegionResponse {
+  regionCode: number;
+  // 시·도 (예: 서울특별시)
+  firstDepth: string;
+  // 시·군·구 (예: 마포구). 시·군·구가 없는 시·도(세종 등)는 null
+  secondDepth: string | null;
+  expertCount: number;
+}
 
-// 시·도로 검색하면 그 안의 시·군·구 전부, 시·군·구 이름 일부로도 찾음 (띄어쓰기 무시)
-// 시·군·구 이름으로 시작하는 결과를 먼저, 그 안에서는 원래 순서(가나다) 유지
+// 검색어가 시·도나 시·군·구 이름에 포함된 지역 (서버는 띄어쓰기·별칭을 따로 처리하지 않음)
+// 서버는 지역 코드순으로 주므로, 시·군·구 이름이 검색어로 시작하는 것 → 포함하는 것 → 나머지 순,
+// 같은 순위 안에서는 가나다순으로 정렬
 export async function searchRegions(q: string): Promise<Region[]> {
-  await delay(300);
-  const keyword = compact(q);
+  const keyword = q.trim();
   if (!keyword) return [];
 
-  const results: { region: Region; rank: number; index: number }[] = [];
-  SIDO_GROUPS.forEach(({ sido, aliases, regions }) => {
-    const sidoMatched = [sido, ...aliases].some((name) => compact(name).includes(keyword));
-    regions.forEach(([sigungu, activeExpertCount]) => {
-      const name = compact(sigungu);
-      const full = compact(`${sido}${sigungu}`);
-      let rank: number | null = null;
-      if (name.startsWith(keyword)) rank = 0;
-      else if (name.includes(keyword)) rank = 1;
-      else if (sidoMatched || full.includes(keyword)) rank = 2;
-      if (rank !== null) {
-        results.push({ region: { sido, sigungu, activeExpertCount }, rank, index: results.length });
-      }
-    });
+  const { data } = await client.get<ApiResponse<RegionResponse[]>>('/regions', {
+    params: { keyword },
   });
+  if (!data.result) throw new Error('지역 목록 응답이 비어 있습니다.');
 
-  return results.sort((a, b) => a.rank - b.rank || a.index - b.index).map(({ region }) => region);
+  const rankOf = ({ sigungu }: Region) => {
+    if (sigungu.startsWith(keyword)) return 0;
+    if (sigungu.includes(keyword)) return 1;
+    return 2;
+  };
+
+  return data.result
+    .map(({ regionCode, firstDepth, secondDepth, expertCount }) => ({
+      regionCode,
+      sido: toShortSido(firstDepth),
+      sigungu: secondDepth ?? '',
+      activeExpertCount: expertCount,
+    }))
+    .sort((a, b) => rankOf(a) - rankOf(b) || formatRegion(a).localeCompare(formatRegion(b), 'ko'));
 }
