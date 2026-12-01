@@ -59,6 +59,12 @@ export function toShortSido(firstDepth: string): string {
   return SHORT_SIDO_NAMES[firstDepth] ?? firstDepth;
 }
 
+// 서버 지역 이름을 짧게 (예: 서울특별시 마포구 → 서울 마포구, 세종특별자치시 → 세종)
+export function shortenRegionName(name: string): string {
+  const [firstDepth, ...rest] = name.split(' ');
+  return [toShortSido(firstDepth), ...rest].join(' ');
+}
+
 // 서버 검색어 길이 제한 (넘으면 400)
 export const REGION_KEYWORD_MAX_LENGTH = 20;
 

@@ -4,6 +4,11 @@ import { client, type ApiResponse } from './client';
 // (생략하면 서버가 둘을 섞어서 줌)
 export type ExploreSpecialty = 'SHOOTING' | 'EDITING';
 
+export const SPECIALTY_LABEL: Record<ExploreSpecialty, string> = {
+  SHOOTING: '촬영',
+  EDITING: '편집',
+};
+
 export interface PortfolioImage {
   imageId: number;
   expertId: number;
@@ -108,5 +113,35 @@ export interface ExpertSearchQuery {
 export async function fetchExperts(query: ExpertSearchQuery) {
   const { data } = await client.get<ApiResponse<ExpertPage>>('/experts', { params: query });
   if (!data.result) throw new Error('전문가 목록 응답이 비어 있습니다.');
+  return data.result;
+}
+
+// ---- 전문가 상세 정보 (작가 프로필) ----
+
+export interface ExpertDetail {
+  // 탐색 메인 · 전문가 목록의 expertId와 같은 값
+  expertId: number;
+  nickname: string;
+  // Pre-signed URL (10분 유효). 없으면 null
+  profileImage: string | null;
+  introduction: string | null;
+  careerYears: number;
+  specialties: ExpertSpecialty[];
+  // 지역 코드 오름차순 (첫 번째가 대표 활동 지역이라는 뜻은 아님)
+  regions: { regionCode: number; name: string }[];
+  photoStyles: { photoStyleId: number; name: string }[];
+  // 평균 평점 · 리뷰 수 · AI 리뷰 요약은 이 API에서만 옴 (리뷰 목록 API에는 없음)
+  rating: number;
+  reviewCount: number;
+  // 아직 요약이 없으면 null
+  reviewSummary: string | null;
+  // TODO: 찜하기 API가 정해지면 하트에 표시
+  isFavorite: boolean;
+}
+
+// 작가 프로필 상단 정보. 없거나 조회할 수 없는 작가는 404, 잘못된 id(0 · 음수 등)는 400
+export async function fetchExpertDetail(expertId: number) {
+  const { data } = await client.get<ApiResponse<ExpertDetail>>(`/experts/${expertId}`);
+  if (!data.result) throw new Error('전문가 상세 정보 응답이 비어 있습니다.');
   return data.result;
 }
