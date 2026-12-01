@@ -8,6 +8,7 @@ import {
   type ExpertSort,
   type ExpertSummary,
 } from '../api/explore';
+import { toShortSido } from '../api/places';
 import backIcon from '../assets/icons/request/arrow-left.svg';
 import chevronDownIcon from '../assets/icons/explore/chevron-down.svg';
 import chevronRightSmallIcon from '../assets/icons/explore/chevron-right-small.svg';
@@ -100,6 +101,12 @@ function formatSpecialty({ specialties, photoStyles }: ExpertSummary): string {
   return [fields, styleNames].filter(Boolean).join(' · ');
 }
 
+// 서버 지역 이름을 짧게 (예: 서울특별시 마포구 → 서울 마포구, 세종특별자치시 → 세종)
+function formatRegionName(name: string): string {
+  const [firstDepth, ...rest] = name.split(' ');
+  return [toShortSido(firstDepth), ...rest].join(' ');
+}
+
 interface ExpertCardProps {
   expert: ExpertSummary;
   specialty?: ExploreSpecialty;
@@ -113,8 +120,7 @@ function ExpertCard({ expert, specialty }: ExpertCardProps) {
   const [imageFailed, setImageFailed] = useState(false);
   const price = startingPrice(expert.specialties, specialty);
   const specialtyText = formatSpecialty(expert);
-  // TODO: 지역 목록 API PR(#130) 머지 후 toShortSido로 '서울특별시' → '서울'처럼 줄이기
-  const region = regions[0]?.name;
+  const region = regions[0] && formatRegionName(regions[0].name);
 
   return (
     <li className={styles.card}>
