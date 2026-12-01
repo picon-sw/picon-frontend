@@ -1,5 +1,13 @@
+import axios from 'axios';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import {
+  fetchExperts,
+  type ExploreSpecialty,
+  type ExpertSearchQuery,
+  type ExpertSort,
+  type ExpertSummary,
+} from '../api/explore';
 import backIcon from '../assets/icons/request/arrow-left.svg';
 import chevronDownIcon from '../assets/icons/explore/chevron-down.svg';
 import chevronRightSmallIcon from '../assets/icons/explore/chevron-right-small.svg';
@@ -12,79 +20,249 @@ import {
   readExploreFilters,
   toExploreSearchParams,
   type ExploreFilterKey,
+  type ExploreFilters,
 } from '../constants/exploreFilters';
 import { useRecentKeywords } from '../hooks/useRecentKeywords';
 // 상단(뒤로가기·제목·검색창)은 일반검색 화면과 같은 스타일 사용
-import { DEMO_PROFILE_IMAGES } from '../constants/demoImages';
 import searchStyles from './ExploreSearchPage.module.css';
 import styles from './ExploreSearchResultPage.module.css';
 
-interface SearchResult {
-  id: number;
-  name: string;
-  rating: number;
-  reviewCount: number;
-  // 분야(촬영/편집)와 전문 분야 — 작가 프로필과 같은 형식으로 표시
-  field: string;
-  specialties: string[];
-  region: string;
-  price: number;
-  // 백엔드에서 받은 이미지 URL. 없으면 빈 칸으로 표시
-  imageUrl?: string;
-}
-
-type SortKey = 'rating' | 'reviews';
-
 // 첫 번째가 기본 정렬
-const SORT_OPTIONS: { value: SortKey; label: string }[] = [
+// TODO: 리뷰 많은순은 백엔드가 지원하면 다시 추가 (지금 sort=reviewCount를 보내면 400)
+const SORT_OPTIONS: { value: ExpertSort; label: string }[] = [
   { value: 'rating', label: '평점 높은순' },
-  { value: 'reviews', label: '리뷰 많은순' },
 ];
 
-// TODO: API 연동 시 교체 (임시 데이터 — 검색어와 상관없이 같은 결과)
-const RESULTS: SearchResult[] = [
-  {
-    id: 1,
-    name: '서하 작가',
-    rating: 4.9,
-    reviewCount: 182,
-    field: '촬영',
-    specialties: ['졸업사진', '프로필사진'],
-    region: '서울 마포구',
-    price: 80000,
-  },
-  {
-    id: 2,
-    name: '지훈 작가',
-    rating: 4.8,
-    reviewCount: 30,
-    field: '촬영',
-    specialties: ['졸업사진', '프로필사진'],
-    region: '서울 서초구',
-    price: 70000,
-  },
-  {
-    id: 3,
-    name: '무드필름',
-    rating: 4.7,
-    reviewCount: 96,
-    field: '촬영',
-    specialties: ['졸업사진', '프로필사진'],
-    region: '서울 성동구',
-    price: 90000,
-  },
-  {
-    id: 4,
-    name: '아리 작가',
-    rating: 4.5,
-    reviewCount: 12,
-    field: '촬영',
-    specialties: ['졸업사진', '프로필사진'],
-    region: '서울 강남구',
-    price: 50000,
-  },
-  // TODO: 시연용 사진 연결 (API 연동 시 .map 삭제)
-].map((result) => ({ ...result, imageUrl: DEMO_PROFILE_IMAGES[result.id] }));
+// 한 번에 불러오는 전문가 수 (서버 최댓값 100)
+const PAGE_SIZE = 20;
+
+const SPECIALTY_BY_FIELD: Record<string, ExploreSpecialty> = {
+  촬영: 'SHOOTING',
+  편집: 'EDITING',
+};
+
+const SPECIALTY_LABEL: Record<ExploreSpecialty, string> = {
+  SHOOTING: '촬영',
+  EDITING: '편집',
+};
+
+// 가격 선택지 → 서버 가격 범위 (원, 경계값 포함)
+const PRICE_RANGES: Record<string, { minPrice?: number; maxPrice?: number }> = {
+  '5만원 이하': { maxPrice: 50000 },
+  '5~10만원': { minPrice: 50000, maxPrice: 100000 },
+  '10~15만원': { minPrice: 100000, maxPrice: 150000 },
+  '15~20만원': { minPrice: 150000, maxPrice: 200000 },
+  '20만원 이상': { minPrice: 200000 },
+};
+
+// 경력 선택지 → 서버 최소 경력 (년)
+// TODO: 'N년 미만'은 백엔드가 maxCareerYears를 추가하면 연결 (지금은 보내지 않음)
+const MIN_CAREER_YEARS: Record<string, number> = {
+  '10년 이상': 10,
+};
+
+type SearchCondition = Omit<ExpertSearchQuery, 'page' | 'size'>;
+
+// 검색어 + 화면 필터 → 서버 조회 조건 (값이 없는 조건은 빼고 보냄)
+// TODO: 지역은 서버가 시·군·구 코드 1개만 받아서 시·도 필터와 맞지 않음 → 기획 확정 후 연결
+function toSearchCondition(
+  keyword: string,
+  filters: ExploreFilters,
+  sort: ExpertSort,
+): SearchCondition {
+  const [field] = filters.field ?? [];
+  const [price] = filters.price ?? [];
+  const [career] = filters.career ?? [];
+  return {
+    keyword: keyword.trim() || undefined,
+    specialty: field ? SPECIALTY_BY_FIELD[field] : undefined,
+    ...(price ? PRICE_RANGES[price] : {}),
+    minCareerYears: career ? MIN_CAREER_YEARS[career] : undefined,
+    sort,
+  };
+}
+
+// 카드 가격: 검색한 분야의 기본 가격, 분야를 안 골랐으면 가장 낮은 기본 가격
+function startingPrice(
+  specialties: ExpertSummary['specialties'],
+  specialty?: ExploreSpecialty,
+): number | undefined {
+  const prices = specialties
+    .filter(({ name }) => !specialty || name === specialty)
+    .map(({ basePrice }) => basePrice);
+  return prices.length > 0 ? Math.min(...prices) : undefined;
+}
+
+// 예: 촬영·편집 · 졸업사진 / 프로필사진 (사진 스타일이 없으면 분야만)
+function formatSpecialty({ specialties, photoStyles }: ExpertSummary): string {
+  const fields = specialties.map(({ name }) => SPECIALTY_LABEL[name]).join('·');
+  const styleNames = (photoStyles ?? []).map(({ name }) => name).join(' / ');
+  return [fields, styleNames].filter(Boolean).join(' · ');
+}
+
+interface ExpertCardProps {
+  expert: ExpertSummary;
+  specialty?: ExploreSpecialty;
+}
+
+function ExpertCard({ expert, specialty }: ExpertCardProps) {
+  const { expertId, nickname, profileImage, representativeImage, rating, reviewCount, regions } =
+    expert;
+  // 대표 포트폴리오 사진 → 없으면 프로필 사진. 못 불러오면(URL 만료 등) 빈 칸
+  const imageUrl = representativeImage ?? profileImage;
+  const [imageFailed, setImageFailed] = useState(false);
+  const price = startingPrice(expert.specialties, specialty);
+  const specialtyText = formatSpecialty(expert);
+  // TODO: 지역 목록 API PR(#130) 머지 후 toShortSido로 '서울특별시' → '서울'처럼 줄이기
+  const region = regions[0]?.name;
+
+  return (
+    <li className={styles.card}>
+      {imageUrl && !imageFailed ? (
+        <img
+          className={styles.image}
+          src={imageUrl}
+          alt=""
+          loading="lazy"
+          onError={() => setImageFailed(true)}
+        />
+      ) : (
+        <span className={`${styles.image} ${styles.imageEmpty}`} />
+      )}
+
+      <div className={styles.info}>
+        <div className={styles.nameRow}>
+          {/* TODO: "작가" 호칭을 붙일지 기획 회의 후 결정 (지금은 닉네임만) */}
+          <span className={styles.name}>{nickname}</span>
+          <span className={styles.rating}>
+            <img src={starIcon} alt="" />
+            <span aria-label={`평점 ${rating}`}>{rating.toFixed(1)}</span>
+            <span className={styles.reviewCount} aria-label={`리뷰 ${reviewCount}개`}>
+              ({reviewCount})
+            </span>
+          </span>
+        </div>
+        {specialtyText && <p className={styles.specialty}>{specialtyText}</p>}
+        {region && (
+          <p className={styles.region}>
+            <img src={locationIcon} alt="" />
+            {region}
+          </p>
+        )}
+        {price !== undefined && <p className={styles.price}>{price.toLocaleString('ko-KR')}원~</p>}
+
+        <Link to={`/explore/photographers/${expertId}`} className={styles.profileButton}>
+          프로필 보기
+          <img src={chevronRightSmallIcon} alt="" />
+        </Link>
+      </div>
+    </li>
+  );
+}
+
+type LoadStatus = 'loading' | 'done' | 'error' | 'invalid';
+
+interface ExpertResultsProps {
+  condition: SearchCondition;
+}
+
+// 검색 결과 목록. 조건이 바뀌면 key가 바뀌어 새로 만들어지므로 항상 첫 페이지부터 조회
+function ExpertResults({ condition }: ExpertResultsProps) {
+  // 조건이 바뀌면 key로 새로 만들어지므로 처음 받은 조건을 그대로 씀
+  const [fixedCondition] = useState(condition);
+  const [experts, setExperts] = useState<ExpertSummary[]>([]);
+  // 불러올 페이지 (0부터). 바뀌면 그 페이지를 요청
+  const [page, setPage] = useState(0);
+  const [last, setLast] = useState(false);
+  const [status, setStatus] = useState<LoadStatus>('loading');
+  // 다시 시도할 때 같은 페이지를 한 번 더 요청하기 위한 값
+  const [retryCount, setRetryCount] = useState(0);
+  const moreTriggerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // 화면을 떠나거나 조건이 바뀐 뒤 늦게 온 응답은 무시
+    let ignore = false;
+    fetchExperts({ ...fixedCondition, page, size: PAGE_SIZE })
+      .then((result) => {
+        if (ignore) return;
+        setExperts((prev) => (page === 0 ? result.content : [...prev, ...result.content]));
+        setLast(result.last);
+        setStatus('done');
+      })
+      .catch((error: unknown) => {
+        if (ignore) return;
+        // 400: 화면이 만든 조건이 서버 규칙과 맞지 않음 → 같은 조건으로 다시 보내도 실패
+        // 401은 client에서 재발급 → 실패하면 로그인 화면으로 이동
+        // 500 · 네트워크 오류: 다시 시도
+        const invalid = axios.isAxiosError(error) && error.response?.status === 400;
+        setStatus(invalid ? 'invalid' : 'error');
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [fixedCondition, page, retryCount]);
+
+  // 목록 끝이 화면에 보이면 다음 페이지 요청
+  useEffect(() => {
+    const trigger = moreTriggerRef.current;
+    if (!trigger || status !== 'done' || last) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setStatus('loading');
+        setPage((prev) => prev + 1);
+      }
+    });
+    observer.observe(trigger);
+    return () => observer.disconnect();
+  }, [status, last]);
+
+  const retry = () => {
+    setStatus('loading');
+    setRetryCount((prev) => prev + 1);
+  };
+
+  return (
+    <>
+      {experts.length > 0 && (
+        <ul className={styles.list}>
+          {experts.map((expert) => (
+            <ExpertCard
+              key={expert.expertId}
+              expert={expert}
+              specialty={fixedCondition.specialty}
+            />
+          ))}
+        </ul>
+      )}
+
+      {status === 'loading' && <p className={styles.status}>불러오는 중…</p>}
+
+      {status === 'invalid' && (
+        <p className={styles.status} role="alert">
+          검색 조건을 확인해 주세요.
+        </p>
+      )}
+
+      {status === 'error' && (
+        <div className={styles.status} role="alert">
+          <p>
+            {experts.length > 0 ? '다음 목록을 불러오지 못했어요.' : '목록을 불러오지 못했어요.'}
+          </p>
+          <button type="button" className={styles.retryButton} onClick={retry}>
+            다시 시도
+          </button>
+        </div>
+      )}
+
+      {status === 'done' && experts.length === 0 && (
+        <p className={styles.status}>조건에 맞는 작가가 없어요.</p>
+      )}
+
+      {/* 화면에 보이면 다음 페이지를 불러오는 표시 지점 */}
+      {status === 'done' && !last && <div ref={moreTriggerRef} className={styles.moreTrigger} />}
+    </>
+  );
+}
 
 export function ExploreSearchResultPage() {
   const navigate = useNavigate();
@@ -96,8 +274,7 @@ export function ExploreSearchResultPage() {
     (filters[key] ?? []).map((value) => ({ key, value })),
   );
 
-  // 조건 하나 지우기 (검색어와 나머지 조건은 유지)
-  // TODO: API 연동 시 조건이 바뀌면 결과 다시 요청
+  // 조건 하나 지우기 (검색어와 나머지 조건은 유지) → 결과는 새 조건으로 다시 조회
   const removeFilter = (key: ExploreFilterKey, value: string) => {
     const next = { ...filters, [key]: (filters[key] ?? []).filter((v) => v !== value) };
     setSearchParams(toExploreSearchParams(next, keyword), { replace: true });
@@ -114,16 +291,12 @@ export function ExploreSearchResultPage() {
     navigate(`/explore/results?${toExploreSearchParams(filters, trimmed)}`, { replace: true });
   };
 
-  // 정렬: 기본은 평점 높은 순. 같으면 다른 기준으로 한 번 더 비교
-  // TODO: API 연동 시 정렬 기준을 요청에 담아 백엔드에서 정렬
-  const [sort, setSort] = useState<SortKey>('rating');
+  // 정렬은 서버에서 (평점 높은순: 평점 → 리뷰 수 순)
+  const [sort, setSort] = useState<ExpertSort>('rating');
   const [sortOpen, setSortOpen] = useState(false);
   const sortRef = useRef<HTMLDivElement>(null);
-  const sortedResults = [...RESULTS].sort((a, b) =>
-    sort === 'rating'
-      ? b.rating - a.rating || b.reviewCount - a.reviewCount
-      : b.reviewCount - a.reviewCount || b.rating - a.rating,
-  );
+
+  const condition = toSearchCondition(keyword, filters, sort);
 
   // 정렬 메뉴 바깥을 누르면 닫기
   useEffect(() => {
@@ -218,45 +391,7 @@ export function ExploreSearchResultPage() {
         </div>
       </div>
 
-      <ul className={styles.list}>
-        {sortedResults.map(
-          ({ id, name, rating, reviewCount, field, specialties, region, price, imageUrl }) => (
-            <li key={id} className={styles.card}>
-              {imageUrl ? (
-                <img className={styles.image} src={imageUrl} alt="" />
-              ) : (
-                <span className={`${styles.image} ${styles.imageEmpty}`} />
-              )}
-
-              <div className={styles.info}>
-                <div className={styles.nameRow}>
-                  <span className={styles.name}>{name}</span>
-                  <span className={styles.rating}>
-                    <img src={starIcon} alt="" />
-                    <span aria-label={`평점 ${rating}`}>{rating.toFixed(1)}</span>
-                    <span className={styles.reviewCount} aria-label={`리뷰 ${reviewCount}개`}>
-                      ({reviewCount})
-                    </span>
-                  </span>
-                </div>
-                <p className={styles.specialty}>
-                  {field} · {specialties.join(' / ')}
-                </p>
-                <p className={styles.region}>
-                  <img src={locationIcon} alt="" />
-                  {region}
-                </p>
-                <p className={styles.price}>{price.toLocaleString('ko-KR')}원~</p>
-
-                <Link to={`/explore/photographers/${id}`} className={styles.profileButton}>
-                  프로필 보기
-                  <img src={chevronRightSmallIcon} alt="" />
-                </Link>
-              </div>
-            </li>
-          ),
-        )}
-      </ul>
+      <ExpertResults key={JSON.stringify(condition)} condition={condition} />
     </main>
   );
 }
