@@ -1,6 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { formatRegion, searchRegions, type Region, type ShootLocation } from '../api/places';
+import {
+  formatRegion,
+  REGION_KEYWORD_MAX_LENGTH,
+  searchRegions,
+  type Region,
+  type ShootLocation,
+} from '../api/places';
 import { BottomSheet } from './BottomSheet';
 import styles from './RegionPickerSheet.module.css';
 
@@ -11,7 +17,8 @@ interface RegionPickerSheetProps {
 }
 
 // 고른 지역 (전문가 수는 검색 결과에서 고른 경우에만 앎)
-type PickedRegion = Pick<Region, 'sido' | 'sigungu'> & { activeExpertCount?: number };
+type PickedRegion = Pick<Region, 'sido' | 'sigungu'> &
+  Partial<Pick<Region, 'regionCode' | 'activeExpertCount'>>;
 
 const SEARCH_DELAY_MS = 300;
 const DETAIL_MAX_LENGTH = 30;
@@ -122,7 +129,7 @@ export function RegionPickerSheet({ value, onSelect, onClose }: RegionPickerShee
         <div className={styles.options}>
           {regionsQuery.data.map((region) => (
             <button
-              key={formatRegion(region)}
+              key={region.regionCode}
               type="button"
               role="radio"
               aria-checked="false"
@@ -147,6 +154,7 @@ export function RegionPickerSheet({ value, onSelect, onClose }: RegionPickerShee
         className={styles.search}
         type="search"
         value={search}
+        maxLength={REGION_KEYWORD_MAX_LENGTH}
         placeholder="시·군·구 이름으로 검색"
         aria-label="지역 검색"
         onChange={(event) => changeSearch(event.target.value)}
@@ -186,7 +194,12 @@ export function RegionPickerSheet({ value, onSelect, onClose }: RegionPickerShee
           onClick={() =>
             picked &&
             canConfirm &&
-            onSelect({ sido: picked.sido, sigungu: picked.sigungu, detail: trimmedDetail })
+            onSelect({
+              regionCode: picked.regionCode,
+              sido: picked.sido,
+              sigungu: picked.sigungu,
+              detail: trimmedDetail,
+            })
           }
         >
           이 지역으로 선택하기
