@@ -20,10 +20,13 @@ interface PortfolioCardProps {
 }
 
 function PortfolioCard({ image }: PortfolioCardProps) {
-  const { expertId, expertNickname, imageUrl } = image;
+  const { expertId, expertNickname, imageUrl, expertProfileImageUrl } = image;
   // Pre-signed URL이 만료되는 등 사진을 못 불러오면 빈 칸으로 표시
   const [imageFailed, setImageFailed] = useState(false);
   const showImage = !imageFailed;
+  // 프로필 사진이 없거나(null) 못 불러오면 빈 동그라미
+  const [profileFailed, setProfileFailed] = useState(false);
+  const showProfile = expertProfileImageUrl !== null && !profileFailed;
 
   return (
     <li className={showImage ? styles.card : `${styles.card} ${styles.cardEmpty}`}>
@@ -43,8 +46,17 @@ function PortfolioCard({ image }: PortfolioCardProps) {
           className={styles.avatarLink}
           aria-label={`${expertNickname} 프로필 보기`}
         >
-          {/* TODO: 백엔드에 작가 프로필 사진이 추가되면 표시 (지금은 빈 동그라미) */}
-          <span className={`${styles.avatar} ${styles.avatarEmpty}`} />
+          {showProfile ? (
+            <img
+              className={styles.avatar}
+              src={expertProfileImageUrl}
+              alt=""
+              loading="lazy"
+              onError={() => setProfileFailed(true)}
+            />
+          ) : (
+            <span className={`${styles.avatar} ${styles.avatarEmpty}`} />
+          )}
         </Link>
         {/* TODO: "작가" 호칭을 붙일지 기획 회의 후 결정 (지금은 닉네임만) */}
         <span className={styles.cardName}>{expertNickname}</span>
