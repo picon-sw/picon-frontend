@@ -42,3 +42,70 @@ export async function fetchPortfolioImages(query: PortfolioImageQuery) {
   if (!data.result) throw new Error('포트폴리오 이미지 목록 응답이 비어 있습니다.');
   return data.result;
 }
+
+// ---- 전문가 목록 (탐색 검색 결과) ----
+
+// 서버가 지원하는 정렬. 생략하면 rating
+// rating: 평점 → 리뷰 수 → 전문가 id 내림차순 / latest: 전문가 등록 최신순
+// TODO: 리뷰 많은순(reviewCount)은 백엔드 미지원 (보내면 400)
+export type ExpertSort = 'rating' | 'latest';
+
+export interface ExpertSpecialty {
+  name: ExploreSpecialty;
+  // 이 분야의 기본 가격 (원)
+  basePrice: number;
+}
+
+export interface ExpertSummary {
+  expertId: number;
+  // "서하"처럼 닉네임만 옴
+  nickname: string;
+  // Pre-signed URL (10분 유효). 저장해 두지 말고 화면에 바로 사용
+  profileImage: string | null;
+  // 대표 포트폴리오 사진. 검색 분야의 최신 이미지 → 없으면 전체 분야 최신 → 없으면 null
+  representativeImage: string | null;
+  introduction: string | null;
+  specialties: ExpertSpecialty[];
+  // 지역 코드 오름차순 (첫 번째가 대표 활동 지역이라는 뜻은 아님)
+  regions: { regionCode: number; name: string }[];
+  // TODO: 백엔드에서 추가 예정. 오기 전까지는 분야만 표시
+  photoStyles?: { photoStyleId: number; name: string }[];
+  careerYears: number;
+  rating: number;
+  reviewCount: number;
+  isFavorite: boolean;
+}
+
+export interface ExpertPage {
+  content: ExpertSummary[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  last: boolean;
+}
+
+// 값이 없는 조건은 보내지 않음
+export interface ExpertSearchQuery {
+  // 닉네임 · 소개글 · 사진 스타일 이름에서 찾음 (지역명은 못 찾음)
+  keyword?: string;
+  specialty?: ExploreSpecialty;
+  // 경계값 포함. 분야를 안 고르면 촬영·편집 중 한 분야의 기본 가격이 맞으면 조회됨
+  minPrice?: number;
+  maxPrice?: number;
+  minCareerYears?: number;
+  sort: ExpertSort;
+  // 0부터 시작
+  page: number;
+  // 서버 기본값 10, 최댓값 100
+  size: number;
+  // TODO: 지역(regionCode)은 시·군·구 코드 1개만 정확히 일치해서 시·도 필터와 맞지 않음 → 기획 확정 후 추가
+  // TODO: 경력 'N년 미만'은 백엔드가 maxCareerYears 추가하면 연결
+}
+
+// 검색어 · 필터 조건에 맞는 전문가 목록
+export async function fetchExperts(query: ExpertSearchQuery) {
+  const { data } = await client.get<ApiResponse<ExpertPage>>('/experts', { params: query });
+  if (!data.result) throw new Error('전문가 목록 응답이 비어 있습니다.');
+  return data.result;
+}
