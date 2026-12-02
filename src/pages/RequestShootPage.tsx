@@ -5,9 +5,9 @@ import calendarIcon from '../assets/icons/request/calendar-box.svg';
 import clockIcon from '../assets/icons/request/clock.svg';
 import mapIcon from '../assets/icons/request/map.svg';
 import { expertAvailableTimes, formatWon, getExpert, isExpertDateAvailable } from '../api/experts';
+import { MOODS as MOOD_CODES } from '../api/members';
 import { formatLocation, type ShootLocation } from '../api/places';
 import {
-  fetchShootDraft,
   formatShootSchedule,
   loadDraftPhotos,
   readShootFormDraft,
@@ -15,7 +15,6 @@ import {
   sendRequest,
   type RequestDoneState,
   type RequestExpertsState,
-  type ShootDraft,
   type ShootFormDraft,
 } from '../api/requests';
 import { AiFillBar } from '../components/AiFillBar';
@@ -151,22 +150,37 @@ export function RequestShootPage() {
   const [moods, setMoods] = useState<string[]>(initial?.moods ?? []);
   const [note, setNote] = useState(initial?.note ?? '');
   const [toast, setToast] = useState<string | null>(null);
-  const { photos, addPhotos, removePhoto } = useMoodPhotos(loadDraftPhotos(initial?.photoKey));
+  const { photos, addPhotos, removePhoto, retryPhoto, imageKey } = useMoodPhotos({
+    initialFile: loadDraftPhotos(initial?.photoKey)[0],
+    initialImageKey: initial?.referenceImageKey,
+    onReject: setToast,
+  });
 
-  const { status: aiStatus, fill } = useAiFill<ShootDraft>({
-    photos,
-    request: fetchShootDraft,
-    // 촬영 종류 · 분위기는 덮어쓰고, 요청 사항은 뒤에 추가 (500자 넘으면 잘라냄)
-    onFilled: (draft) => {
-      setKind(draft.kind);
-      setMoods(draft.moods.slice(0, MAX_MOODS));
-      const next = note.trim() ? `${note}\n${draft.note}` : draft.note;
+  const {
+    status: aiStatus,
+    errorMessage: aiError,
+    fill,
+  } = useAiFill({
+    imageKey,
+    serviceType: 'SHOOTING',
+    onFilled: ({ moods: codes, requestText }) => {
+      // 촬영 종류 UI는 백엔드 스타일 ID와 연결된 데이터가 없어 현재 선택을 유지한다.
+      const labels = [...new Set(codes)]
+        .map((code) => MOOD_CODES.find((mood) => mood.code === code)?.label)
+        .filter((label): label is string => label !== undefined && MOODS.includes(label))
+        .slice(0, MAX_MOODS);
+      if (labels.length > 0) setMoods(labels);
+
+      const text = requestText.trim();
+      if (!text) return labels.length > 0;
+      const next = note.trim() ? `${note}\n${text}` : text;
       if (next.length > NOTE_MAX_LENGTH) {
         setToast(`${NOTE_MAX_LENGTH}자를 넘는 부분은 잘렸어요`);
       }
-      setNote(next.slice(0, NOTE_MAX_LENGTH));
+      const limitedNote = next.slice(0, NOTE_MAX_LENGTH);
+      setNote(limitedNote);
+      return limitedNote !== note || labels.length > 0;
     },
-    onError: () => setToast('요청서를 채우지 못했어요'),
   });
 
   // 토스트는 2초 뒤 사라짐
@@ -224,13 +238,13 @@ export function RequestShootPage() {
     time !== null &&
     location !== null &&
     budget !== null &&
-    photos.length > 0 &&
+    imageKey !== null &&
     isShootKindDone(kind) &&
     moods.length > 0;
 
   // TODO: API 나오면 여기서 요청서를 저장하고 받은 requestId도 state에 담기
   const goToExperts = async () => {
-    if (!canSubmit || date === null || time === null || location === null) return;
+    if (!canSubmit || sending || date === null || time === null || location === null) return;
     if (budget === null || !isShootKindDone(kind)) return;
     // 뒤로 와서 다시 고칠 수 있게 지금 화면 기록에 적어 둔 값 저장
     const draft: ShootFormDraft = {
@@ -243,6 +257,7 @@ export function RequestShootPage() {
       moods,
       note,
       photoKey: saveDraftPhotos(photos.map(({ file }) => file)),
+      referenceImageKey: imageKey ?? undefined,
       notice: initial?.notice,
       excludeIds: initial?.excludeIds,
     };
@@ -387,7 +402,13 @@ export function RequestShootPage() {
             )}
           </section>
 
-          <MoodPhotoPicker photos={photos} onAdd={addPhotos} onRemove={removePhoto} />
+          <MoodPhotoPicker
+            photos={photos}
+            onAdd={addPhotos}
+            onRemove={removePhoto}
+            onRetry={retryPhoto}
+            disabled={sending}
+          />
 
           <section className={styles.card}>
             <h2 className={styles.cardTitle}>촬영 종류</h2>
@@ -511,11 +532,13 @@ export function RequestShootPage() {
       )}
 
       <div className={styles.footer}>
-        {photos.length > 0 && (
+        {imageKey !== null && (
           <div className={styles.aiBar}>
             <AiFillBar
               status={aiStatus}
-              idleMessage="촬영 종류·분위기·요청 사항을 채워드릴게요"
+              errorMessage={aiError}
+              disabled={sending}
+              idleMessage="분위기와 요청 사항을 채워드릴게요"
               onFill={fill}
             />
           </div>

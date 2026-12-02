@@ -1,46 +1,69 @@
-import { useRef, useState } from 'react';
-import type { MoodPhoto } from './useMoodPhotos';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { setOnboarded } from '../api/authStore';
+import {
+  fetchRequestDraft,
+  getRequestDraftError,
+  type DraftServiceType,
+  type RequestDraft,
+} from '../api/requests';
 
-// idle: 채우기 가능, loading: 생성 중, done: 채움 완료, error: 실패(다시 시도 가능)
-export type AiFillStatus = 'idle' | 'loading' | 'done' | 'error';
+export type AiFillStatus = 'idle' | 'loading' | 'done' | 'empty' | 'error';
 
-interface UseAiFillOptions<T> {
-  photos: MoodPhoto[];
-  // 사진을 보고 채울 값을 받아 옴 (촬영 요청서 / 편집 요청서마다 다름)
-  request: (photoCount: number) => Promise<T>;
-  onFilled: (result: T) => void;
-  onError: () => void;
+interface UseAiFillOptions {
+  imageKey: string | null;
+  serviceType: DraftServiceType;
+  onFilled: (draft: RequestDraft) => boolean;
 }
 
-// AI 안내 바의 채우기 상태. 채움 완료 뒤 사진이 바뀌면 다시 채우기 가능
-export function useAiFill<T>({ photos, request, onFilled, onError }: UseAiFillOptions<T>) {
-  const [result, setResult] = useState<{ status: AiFillStatus; photos: MoodPhoto[] | null }>({
-    status: 'idle',
-    photos: null,
-  });
-  const loadingRef = useRef(false);
+export function useAiFill({ imageKey, serviceType, onFilled }: UseAiFillOptions) {
+  const [result, setResult] = useState<{
+    imageKey: string;
+    status: AiFillStatus;
+    errorMessage?: string;
+  } | null>(null);
+  const activeRequest = useRef<AbortController | null>(null);
 
-  let status: AiFillStatus = 'idle';
-  if (result.status === 'loading') status = 'loading';
-  else if (result.photos === photos) status = result.status;
+  useLayoutEffect(() => {
+    return () => {
+      activeRequest.current?.abort();
+      activeRequest.current = null;
+    };
+  }, [imageKey]);
+
+  const current = result?.imageKey === imageKey ? result : null;
+  const status = current?.status ?? 'idle';
 
   const fill = async () => {
-    // 생성 중 중복 클릭 방지
-    if (loadingRef.current) return;
-    loadingRef.current = true;
-    const target = photos;
-    setResult({ status: 'loading', photos: target });
+    if (!imageKey || activeRequest.current || status === 'done' || status === 'empty') return;
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    setResult({ imageKey, status: 'loading' });
+
     try {
-      const value = await request(target.length);
-      onFilled(value);
-      setResult({ status: 'done', photos: target });
-    } catch {
-      setResult({ status: 'error', photos: target });
-      onError();
+      const draft = await fetchRequestDraft(serviceType, imageKey, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!draft.valid) {
+        setResult({
+          imageKey,
+          status: 'error',
+          errorMessage: '분석하기 어려운 사진이에요. 다른 참고 사진을 올려 주세요.',
+        });
+        return;
+      }
+      setResult({ imageKey, status: onFilled(draft) ? 'done' : 'empty' });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const details = getRequestDraftError(error);
+      if (details.onboardingRequired) {
+        // RequireAuth가 약관 동의 화면으로 이동시키고 OnboardingGate가 접근을 허용함
+        setOnboarded(false);
+        return;
+      }
+      setResult({ imageKey, status: 'error', errorMessage: details.message });
     } finally {
-      loadingRef.current = false;
+      if (activeRequest.current === controller) activeRequest.current = null;
     }
   };
 
-  return { status, fill };
+  return { status, errorMessage: current?.errorMessage, fill };
 }

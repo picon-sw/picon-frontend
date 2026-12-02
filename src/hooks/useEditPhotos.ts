@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { uploadPhoto } from '../api/uploads';
+import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_FILE_SIZE, uploadPhoto } from '../api/uploads';
 
 export const MAX_EDIT_PHOTOS = 30;
 
@@ -17,15 +17,10 @@ export interface EditPhoto {
   key: string | null;
 }
 
-// JPG · PNG · HEIC만 (HEIC는 브라우저에 따라 type이 비어 있어 확장자로도 확인)
-const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/heic', 'image/heif'];
-const ALLOWED_EXTENSION = /\.(jpe?g|png|heic|heif)$/i;
-
-const isAllowed = (file: File) =>
-  ALLOWED_TYPES.includes(file.type) || ALLOWED_EXTENSION.test(file.name);
+const isAllowed = (file: File) => ALLOWED_IMAGE_TYPES.includes(file.type);
 
 interface UseEditPhotosOptions {
-  // 형식이 다르거나 장수를 넘어서 빠진 사진이 있을 때
+  // 형식이 다르거나 용량, 장수를 넘어서 빠진 사진이 있을 때
   onReject: (message: string) => void;
 }
 
@@ -54,10 +49,13 @@ export function useEditPhotos({ onReject }: UseEditPhotosOptions) {
     setPhotos((prev) => prev.map((photo) => (photo.id === id ? { ...photo, ...patch } : photo)));
   };
 
+  // 실제 사진 업로드
   const upload = async (id: string, file: File) => {
-    update(id, { status: 'uploading', progress: 0 });
+    update(id, { status: 'uploading', progress: 0, key: null });
+
     try {
-      const { key } = await uploadPhoto(file, (progress) => update(id, { progress }));
+      const { key } = await uploadPhoto(file, (progress) => update(id, { progress }), 'TO_EDIT');
+
       update(id, { status: 'done', progress: 1, key });
     } catch {
       update(id, { status: 'error' });
@@ -65,15 +63,35 @@ export function useEditPhotos({ onReject }: UseEditPhotosOptions) {
   };
 
   const addPhotos = (files: File[]) => {
+    // 1. 파일 형식 검사
     const allowed = files.filter(isAllowed);
-    const room = MAX_EDIT_PHOTOS - photos.length;
+
+    // 2. 파일 용량 검사
+    const validFiles = allowed.filter((file) => file.size > 0 && file.size <= MAX_IMAGE_FILE_SIZE);
+
+    // 3. 추가 가능한 사진 장수 확인
+    const room = Math.max(0, MAX_EDIT_PHOTOS - photos.length);
+
+    const messages: string[] = [];
+
     if (allowed.length < files.length) {
-      onReject('JPG, PNG, HEIC 사진만 올릴 수 있어요');
-    } else if (allowed.length > room) {
-      onReject(`최대 ${MAX_EDIT_PHOTOS}장까지 올릴 수 있어요`);
+      messages.push('JPG, PNG, WebP 사진만 올릴 수 있어요');
     }
 
-    const added: EditPhoto[] = allowed.slice(0, room).map((file) => ({
+    if (validFiles.length < allowed.length) {
+      messages.push('사진은 장당 10MB 이하의 유효한 파일이어야 해요');
+    }
+
+    if (validFiles.length > room) {
+      messages.push(`최대 ${MAX_EDIT_PHOTOS}장까지 올릴 수 있어요`);
+    }
+
+    if (messages.length > 0) {
+      onReject(messages.join(' / '));
+    }
+
+    // 4. 조건을 충족한 사진만 추가
+    const added: EditPhoto[] = validFiles.slice(0, room).map((file) => ({
       id: crypto.randomUUID(),
       file,
       previewUrl: URL.createObjectURL(file),
@@ -81,8 +99,12 @@ export function useEditPhotos({ onReject }: UseEditPhotosOptions) {
       progress: 0,
       key: null,
     }));
+
     if (added.length === 0) return;
+
     setPhotos((prev) => [...prev, ...added]);
+
+    // 5. 사진별 실제 API 업로드 실행
     added.forEach(({ id, file }) => void upload(id, file));
   };
 
