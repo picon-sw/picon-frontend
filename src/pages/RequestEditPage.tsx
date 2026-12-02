@@ -5,7 +5,6 @@ import backIcon from '../assets/icons/request/arrow-left.svg';
 import { createDirectEditRequest } from '../api/editRequests';
 import { formatWon, getExpert, editPriceOf } from '../api/experts';
 import { fetchShootRequest, purchasedPhotos, type ShootRequestDetail } from '../api/proposals';
-import { fetchEditDraft } from '../api/requests';
 import { AiFillBar } from '../components/AiFillBar';
 import { DirectExpertBanner } from '../components/DirectExpertBanner';
 import { EditPhotoPicker } from '../components/EditPhotoPicker';
@@ -75,20 +74,35 @@ export function RequestEditPage() {
   const [strength, setStrength] = useState<Strength | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [note, setNote] = useState('');
-  const { photos, addPhotos, removePhoto } = useMoodPhotos();
-
-  const { status: aiStatus, fill } = useAiFill({
+  const {
     photos,
-    request: fetchEditDraft,
+    addPhotos,
+    removePhoto,
+    retryPhoto: retryMoodPhoto,
+    imageKey,
+  } = useMoodPhotos({
+    onReject: setToast,
+  });
+
+  const {
+    status: aiStatus,
+    errorMessage: aiError,
+    fill,
+  } = useAiFill({
+    imageKey,
+    serviceType: 'EDITING',
     // 생성된 문장은 요청 사항 뒤에 추가, 500자 넘으면 잘라냄
-    onFilled: (text) => {
+    onFilled: ({ requestText }) => {
+      const text = requestText.trim();
+      if (!text) return false;
       const next = note.trim() ? `${note}\n${text}` : text;
       if (next.length > NOTE_MAX_LENGTH) {
         setToast(`${NOTE_MAX_LENGTH}자를 넘는 부분은 잘렸어요`);
       }
-      setNote(next.slice(0, NOTE_MAX_LENGTH));
+      const limitedNote = next.slice(0, NOTE_MAX_LENGTH);
+      setNote(limitedNote);
+      return limitedNote !== note;
     },
-    onError: () => setToast('요청 사항을 만들지 못했어요'),
   });
 
   // 촬영 후 편집 맡기기면 원래 촬영 의뢰(구매한 사진 · 작가)를 불러옴
@@ -132,9 +146,10 @@ export function RequestEditPage() {
   // 보정할 사진이 1장 이상이고, 모두 업로드가 끝나야 다음으로
   // 촬영 후 편집 맡기기는 구매한 사진에서 1장 이상 골랐으면 됨
   const canSubmit =
-    fromId !== null
+    (photos.length === 0 || imageKey !== null) &&
+    (fromId !== null
       ? directExpert !== null && pickedPhotos.length > 0 && !sending
-      : editPhotos.length > 0 && editPhotos.every(({ status }) => status === 'done');
+      : editPhotos.length > 0 && editPhotos.every(({ status }) => status === 'done'));
   const itemText = ITEMS.filter((item) => items.includes(item)).join(', ');
 
   const summaryOf = (photoCount: number) => ({
@@ -266,7 +281,13 @@ export function RequestEditPage() {
             </div>
           </section>
 
-          <MoodPhotoPicker photos={photos} onAdd={addPhotos} onRemove={removePhoto} />
+          <MoodPhotoPicker
+            photos={photos}
+            onAdd={addPhotos}
+            onRemove={removePhoto}
+            onRetry={retryMoodPhoto}
+            disabled={sending}
+          />
 
           <section className={`${shootStyles.card} ${shootStyles.noteCard}`}>
             <h2 className={shootStyles.cardTitle}>요청 사항 · 선택</h2>
@@ -297,10 +318,12 @@ export function RequestEditPage() {
       )}
 
       <div className={shootStyles.footer}>
-        {photos.length > 0 && (
+        {imageKey !== null && (
           <div className={shootStyles.aiBar}>
             <AiFillBar
               status={aiStatus}
+              errorMessage={aiError}
+              disabled={sending}
               idleMessage="사진 분위기로 요청 사항을 채워드릴게요"
               onFill={fill}
             />

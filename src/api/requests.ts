@@ -1,31 +1,55 @@
+import { isAxiosError } from 'axios';
 import type { Budget, ShootKind } from '../constants/requestOptions';
 import { formatMonthDay } from '../utils/date';
+import { client, type ApiResponse } from './client';
+import type { Mood } from './members';
 import type { ShootLocation } from './places';
 
 // ---- AI 채우기 (참고 사진을 보고 요청서 일부를 채워 줌) ----
-// TODO: API 나오면 client.post('/requests/draft', ...)로 교체 (임시 응답, 1.2초 뒤 고정 값)
+export type DraftServiceType = 'SHOOTING' | 'EDITING';
 
-// 편집 요청서: 요청 사항 문장
-export async function fetchEditDraft(photoCount: number): Promise<string> {
-  await new Promise((resolve) => setTimeout(resolve, 1200));
-  return `참고 사진 ${photoCount}장처럼 따뜻하고 부드러운 색감으로 맞춰 주세요. 피부는 자연스럽게 정리하고, 과한 보정 없이 원본 느낌을 살려 주세요.`;
+export interface RequestDraft {
+  valid: boolean;
+  categoryGroupId: number | null;
+  categoryTypeId: number | null;
+  categoryId: number | null;
+  moods: Mood[];
+  requestText: string;
 }
 
-export interface ShootDraft {
-  kind: ShootKind;
-  moods: string[];
-  note: string;
+export async function fetchRequestDraft(
+  serviceType: DraftServiceType,
+  imageKey: string,
+  signal: AbortSignal,
+): Promise<RequestDraft> {
+  const { data } = await client.post<ApiResponse<RequestDraft>>(
+    '/requests/drafts',
+    { serviceType, imageKey },
+    { signal },
+  );
+  if (!data.isSuccess || !data.result) throw new Error('요청사항 초안 응답이 올바르지 않아요');
+  return data.result;
 }
 
-// 촬영 요청서: 촬영 종류 · 분위기 · 요청 사항
-export async function fetchShootDraft(photoCount: number): Promise<ShootDraft> {
-  void photoCount;
-  await new Promise((resolve) => setTimeout(resolve, 1200));
-  return {
-    kind: { category: '인물', subcategory: '관계' },
-    moods: ['밝음', '자연스러움'],
-    note: '자연광 아래에서 따뜻하고 부드러운 색감으로 찍고 싶어요. 자연스럽게 웃는 순간을 많이 담아 주세요.',
-  };
+export function getRequestDraftError(error: unknown) {
+  const response = isAxiosError<ApiResponse<never>>(error) ? error.response : undefined;
+  switch (response?.status) {
+    case 403:
+      if (response.data?.code === 'ONBOARDING_REQUIRED')
+        return { onboardingRequired: true } as const;
+      break;
+    case 404:
+      return {
+        message: '참고 사진의 업로드 상태를 확인하고, 필요한 경우 사진을 다시 올려 주세요.',
+      };
+    case 429:
+      return {
+        message: '하루 20회 분석 한도를 모두 사용했어요. 한국 시간 기준 내일 다시 이용해 주세요.',
+      };
+    case 502:
+      return { message: 'AI가 사진을 분석하지 못했어요. 잠시 후 다시 시도해 주세요.' };
+  }
+  return { message: '요청사항을 채우지 못했어요. 다시 시도해 주세요.' };
 }
 
 // ---- 의뢰 화면 사이에 넘기는 값 (react-router location.state) ----
@@ -64,6 +88,7 @@ export interface ShootFormDraft extends Omit<ShootRequestForm, 'date' | 'time'> 
   time: string | null;
   // 참고 사진 파일은 history state에 넣으면 브라우저가 버릴 수 있어서 메모리에 두고 key만 저장
   photoKey?: string;
+  referenceImageKey?: string;
   // 날짜·시간 칸 아래 안내 (예: 촬영일이 가까워 날짜와 시간을 다시 골라 주세요)
   notice?: string;
   // 같은 조건으로 다시 요청할 때 이미 요청한 작가 (전문가 선택에서 뺌)

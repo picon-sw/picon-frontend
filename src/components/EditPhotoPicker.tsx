@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { ALLOWED_IMAGE_TYPES } from '../api/uploads';
 import closeIcon from '../assets/icons/explore/close.svg';
 import { MAX_EDIT_PHOTOS, type EditPhoto } from '../hooks/useEditPhotos';
 import styles from './EditPhotoPicker.module.css';
@@ -124,7 +125,7 @@ export function EditPhotoPicker({ photos, onAdd, onRemove, onRetry }: EditPhotoP
         ref={inputRef}
         className={styles.fileInput}
         type="file"
-        accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif"
+        accept={ALLOWED_IMAGE_TYPES.join(',')}
         multiple
         tabIndex={-1}
         aria-hidden="true"
