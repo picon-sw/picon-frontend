@@ -135,7 +135,7 @@ export interface ExpertDetail {
   reviewCount: number;
   // 아직 요약이 없으면 null
   reviewSummary: string | null;
-  // TODO: 찜하기 API가 정해지면 하트에 표시
+  // 현재 로그인한 회원의 찜 여부 (작가 프로필 하트의 처음 상태)
   isFavorite: boolean;
 }
 

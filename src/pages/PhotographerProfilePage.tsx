@@ -8,10 +8,12 @@ import {
   type ExpertDetail,
   type ExpertPortfolioImage,
 } from '../api/explore';
+import { addFavorite, removeFavorite } from '../api/favorites';
 import { shortenRegionName } from '../api/places';
 import backIcon from '../assets/icons/request/arrow-left.svg';
 import starIcon from '../assets/icons/explore/star.svg';
 import aiSparkleIcon from '../assets/icons/profile/ai-sparkle.svg';
+import heartFilledIcon from '../assets/icons/my/heart-filled.svg';
 import heartIcon from '../assets/icons/profile/heart-black.svg';
 import starFilledIcon from '../assets/icons/profile/star-filled.svg';
 import starLargeIcon from '../assets/icons/profile/star-large.svg';
@@ -286,6 +288,51 @@ export function PhotographerProfilePage() {
   }, [expertId, retryCount]);
 
   const current = detail && detail.expertId === expertId ? detail : null;
+  const loadedExpert = current?.status === 'done' ? current.expert : null;
+
+  // 하트를 누른 뒤의 찜 상태 (작가별). 누르기 전에는 상세 API의 isFavorite
+  const [favorite, setFavorite] = useState<{ expertId: number; value: boolean } | null>(null);
+  const [savingFavorite, setSavingFavorite] = useState(false);
+  const isFavorite =
+    loadedExpert !== null &&
+    (favorite?.expertId === loadedExpert.expertId ? favorite.value : loadedExpert.isFavorite);
+
+  // 안내 문구는 2초 뒤 사라짐
+  const [toast, setToast] = useState<string | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  // 찜 추가 · 해제. 성공한 뒤에 하트 모양을 바꾸고, 요청 중에는 다시 누를 수 없음
+  const toggleFavorite = async () => {
+    if (!loadedExpert || savingFavorite) return;
+    const targetId = loadedExpert.expertId;
+    const next = !isFavorite;
+    setSavingFavorite(true);
+    try {
+      if (next) await addFavorite(targetId);
+      else await removeFavorite(targetId);
+      setFavorite({ expertId: targetId, value: next });
+    } catch (error) {
+      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      // 401은 client에서 재발급 → 실패하면 로그인 화면으로 이동
+      if (status === 401) return;
+      // 이미 찜한 작가 → 원하는 상태가 이미 된 것이므로 채워진 하트로
+      if (next && status === 409) setFavorite({ expertId: targetId, value: true });
+      else if (next && status === 400) setToast('내 프로필은 찜할 수 없어요.');
+      else if (next && status === 404) setToast('작가 정보를 찾을 수 없어요.');
+      else
+        setToast(
+          next
+            ? '찜하지 못했어요. 다시 시도해 주세요.'
+            : '찜을 해제하지 못했어요. 다시 시도해 주세요.',
+        );
+    } finally {
+      setSavingFavorite(false);
+    }
+  };
 
   // 들어온 화면으로 돌아가기. 주소로 바로 들어온 경우(이전 화면 없음)는 탐색 메인으로
   const goBack = () => {
@@ -304,9 +351,16 @@ export function PhotographerProfilePage() {
         <img src={backIcon} alt="" />
       </button>
       <h1 className={styles.title}>SEARCH</h1>
-      {/* TODO: 찜하기 API가 정해지면 isFavorite 표시 · 찜하기 기능 */}
-      <button type="button" className={styles.like} aria-label="찜하기">
-        <img src={heartIcon} alt="" />
+      {/* 작가 정보를 받기 전 · 요청 중에는 누를 수 없음 */}
+      <button
+        type="button"
+        className={styles.like}
+        aria-label={isFavorite ? '찜 해제' : '찜하기'}
+        aria-pressed={isFavorite}
+        disabled={!loadedExpert || savingFavorite}
+        onClick={toggleFavorite}
+      >
+        <img src={isFavorite ? heartFilledIcon : heartIcon} alt="" />
       </button>
     </header>
   );
@@ -475,6 +529,12 @@ export function PhotographerProfilePage() {
           바로 의뢰하기
         </button>
       </div>
+
+      {toast && (
+        <p className={styles.toast} role="status">
+          {toast}
+        </p>
+      )}
     </main>
   );
 }

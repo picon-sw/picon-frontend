@@ -426,3 +426,24 @@
 .moreTrigger {
   height: 1px;
 }
+
+/* 작가 정보를 받기 전 · 찜 요청 중 */
+.like:disabled {
+  cursor: default;
+}
+
+/* 안내 문구 (찜 실패 등). 바로 의뢰하기 버튼 위에 표시 */
+.toast {
+  position: fixed;
+  right: 20px;
+  bottom: calc(72px + 103px + 12px + env(safe-area-inset-bottom));
+  left: 20px;
+  z-index: 110;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background-color: rgba(0, 0, 0, 0.8);
+  font-size: 13px;
+  color: #fff;
+  text-align: center;
+}
