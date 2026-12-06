@@ -3,7 +3,10 @@ import { KAKAO_CALLBACK_PATH } from './api/auth';
 import { MainLayout } from './components/MainLayout';
 import { OnboardingGate } from './components/OnboardingGate';
 import { RequireAuth } from './components/RequireAuth';
+import { ContestEntryDetailPage } from './pages/ContestEntryDetailPage';
 import { ContestPage } from './pages/ContestPage';
+import { ContestWinnerDetailPage } from './pages/ContestWinnerDetailPage';
+import { ContestWinnersPage } from './pages/ContestWinnersPage';
 import { ExplorePage } from './pages/ExplorePage';
 import { ExploreSearchPage } from './pages/ExploreSearchPage';
 import { ExploreSearchResultPage } from './pages/ExploreSearchResultPage';
@@ -73,6 +76,9 @@ export function App() {
           />
           <Route path="/requests" element={<RequestPage />} />
           <Route path="/contests" element={<ContestPage />} />
+          <Route path="/contests/entries/:entryId" element={<ContestEntryDetailPage />} />
+          <Route path="/contests/winners" element={<ContestWinnersPage />} />
+          <Route path="/contests/winners/:entryId" element={<ContestWinnerDetailPage />} />
           <Route path="/my" element={<MyPage />} />
           <Route path="/my/activity" element={<MyActivityPage />} />
           <Route path="/my/activity/requests" element={<MyRequestsPage />} />

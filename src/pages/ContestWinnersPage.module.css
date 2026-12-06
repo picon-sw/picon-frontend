@@ -1,0 +1,124 @@
+.page {
+  padding: 21px 16px 24px;
+}
+
+.section {
+  margin-top: 24px;
+}
+
+/* 부문 사이 구분선 */
+.section + .section {
+  padding-top: 24px;
+  border-top: 1px solid #d9d9d9;
+}
+
+.sectionTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 18px;
+  color: #70b9df;
+}
+
+/* 1위: 왼쪽 사진 + 오른쪽 작품 설명 */
+.first {
+  display: grid;
+  grid-template-columns: 174fr 185fr;
+  gap: 11px;
+  margin-top: 19px;
+  color: #0b0b0b;
+  text-decoration: none;
+}
+
+.firstImage {
+  position: relative;
+  aspect-ratio: 174 / 232;
+  overflow: hidden;
+  border-radius: 15px;
+  background: #ebebeb;
+}
+
+.firstImage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rank {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  width: 34px;
+  height: 18px;
+  border-radius: 15px;
+  background: #b8ddfe;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 18px;
+  color: #fff;
+  text-align: center;
+}
+
+.firstInfo {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.firstTitle {
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.firstDescription {
+  margin: 20px 0 0;
+  font-size: 11px;
+  font-weight: 300;
+  line-height: 13px;
+}
+
+.firstFooter {
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.firstAuthor {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 13px;
+  text-align: right;
+}
+
+.firstMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 3px;
+}
+
+.votes {
+  font-size: 10px;
+  line-height: 12px;
+  color: #70b9df;
+}
+
+.badge {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 300;
+  line-height: 12px;
+  color: #8f8f8f;
+}
+
+/* 2위 · 3위 */
+.list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 22px;
+  margin: 17px 0 0;
+  padding: 0;
+  list-style: none;
+}
