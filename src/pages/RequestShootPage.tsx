@@ -28,9 +28,10 @@ import {
   BUDGETS,
   MAX_MOODS,
   MOODS,
-  SHOOT_CATEGORIES,
   SHOOT_CATEGORY_NAMES,
   isShootKindDone,
+  shootDetails,
+  shootSubcategories,
   type Budget,
   type ShootKind,
 } from '../constants/requestOptions';
@@ -146,7 +147,10 @@ export function RequestShootPage() {
     const saved = initial?.budget ?? null;
     return saved && !lowBudgets.includes(saved) ? saved : null;
   });
-  const [kind, setKind] = useState<ShootKind | null>(initial?.kind ?? null);
+  // 소분류가 생기기 전에 저장된 값이면 detail이 없을 수 있어 null로 채움
+  const [kind, setKind] = useState<ShootKind | null>(() =>
+    initial?.kind ? { ...initial.kind, detail: initial.kind.detail ?? null } : null,
+  );
   const [moods, setMoods] = useState<string[]>(initial?.moods ?? []);
   const [note, setNote] = useState(initial?.note ?? '');
   const [toast, setToast] = useState<string | null>(null);
@@ -217,7 +221,13 @@ export function RequestShootPage() {
 
   const changeCategory = (category: ShootKind['category']) => {
     if (kind?.category === category) return;
-    setKind({ category, subcategory: null });
+    setKind({ category, subcategory: null, detail: null });
+  };
+
+  // 중분류를 바꾸면 고른 소분류는 초기화
+  const changeSubcategory = (subcategory: string) => {
+    if (!kind || kind.subcategory === subcategory) return;
+    setKind({ ...kind, subcategory, detail: null });
   };
 
   const toggleMood = (mood: string) => {
@@ -232,7 +242,8 @@ export function RequestShootPage() {
     setMoods([...moods, mood]);
   };
 
-  const subcategories = kind ? SHOOT_CATEGORIES[kind.category] : [];
+  const subcategories = kind ? shootSubcategories(kind.category) : [];
+  const details = kind ? shootDetails(kind) : [];
   const canSubmit =
     date !== null &&
     time !== null &&
@@ -425,7 +436,18 @@ export function RequestShootPage() {
                   label={`${kind.category} 세부 종류`}
                   options={subcategories}
                   selected={kind.subcategory ? [kind.subcategory] : []}
-                  onToggle={(subcategory) => setKind({ ...kind, subcategory })}
+                  onToggle={changeSubcategory}
+                />
+              </>
+            )}
+            {kind?.subcategory && details.length > 0 && (
+              <>
+                <p className={styles.subLabel}>{kind.subcategory} · 세부 종류</p>
+                <ChipGroup
+                  label={`${kind.subcategory} 세부 종류`}
+                  options={details}
+                  selected={kind.detail ? [kind.detail] : []}
+                  onToggle={(detail) => setKind({ ...kind, detail })}
                 />
               </>
             )}
