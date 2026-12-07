@@ -259,7 +259,7 @@ function shootForm(
     location: { sido: '서울', sigungu, detail },
     people,
     budget: '5~10만 원',
-    kind: { category: '인물', subcategory: '관계' },
+    kind: { category: '인물', subcategory: '관계', detail: '우정' },
     moods: ['밝음', '자연스러움'],
     note: '친구들과 자연스럽게 웃는 모습을 남기고 싶어요.',
   };
