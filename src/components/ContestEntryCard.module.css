@@ -1,0 +1,68 @@
+.card {
+  display: block;
+  min-width: 0;
+  color: #0b0b0b;
+  text-decoration: none;
+}
+
+.image {
+  position: relative;
+  aspect-ratio: 174 / 232;
+  overflow: hidden;
+  border-radius: 15px;
+  background: #ebebeb;
+}
+
+.image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 수상작 순위 (1위 · 2위 · 3위) */
+.rank {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  width: 34px;
+  height: 18px;
+  border-radius: 15px;
+  background: #b8ddfe;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 18px;
+  color: #fff;
+  text-align: center;
+}
+
+.info {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.title {
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.votes {
+  flex-shrink: 0;
+  font-size: 10px;
+  line-height: 12px;
+  color: #70b9df;
+}
+
+.author {
+  display: block;
+  margin-top: 5px;
+  font-size: 8px;
+  line-height: 10px;
+}

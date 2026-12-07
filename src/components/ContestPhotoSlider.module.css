@@ -1,0 +1,38 @@
+.track {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  border-radius: 15px;
+  list-style: none;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.track::-webkit-scrollbar {
+  display: none;
+}
+
+.slide {
+  flex: 0 0 100%;
+  aspect-ratio: 368 / 491;
+  background: #ebebeb;
+  scroll-snap-align: start;
+}
+
+.slide img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 1/2 */
+.count {
+  height: 18px;
+  margin: 12px 0 0;
+  font-size: 15px;
+  line-height: 18px;
+  color: #000;
+  text-align: right;
+}
