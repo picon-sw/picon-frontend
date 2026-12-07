@@ -151,3 +151,18 @@ export const DEMO_DELIVERED_PHOTOS = [
 export const DEMO_MY_REVIEW_PHOTOS = [portfolio2, portfolio3, search6, home3, search2];
 export const DEMO_MY_LIKED_EXPERT_IMAGES = [search1, search6, home3, home4, search3, portfolio1];
 export const DEMO_MY_VOTE_IMAGES = [contest1, home2, search2, search4];
+
+// 콘테스트 화면 (메인 배너 · 출품작 · 지난달 수상작)
+// TODO: 주제(가을의 미학 · 초록의 숲)에 맞는 사진으로 교체 예정. 지금은 기존 사진을 임시로 씀
+export const DEMO_CONTEST_BANNER_IMAGE = contest1;
+export const DEMO_CONTEST_ENTRY_IMAGES = [
+  portfolio1,
+  portfolio2,
+  portfolio3,
+  portfolio4,
+  search1,
+  search2,
+  search3,
+  search4,
+];
+export const DEMO_CONTEST_WINNER_IMAGES = [home1, home2, home3, home4, home5, search5, search6];

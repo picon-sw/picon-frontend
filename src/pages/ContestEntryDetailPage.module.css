@@ -1,0 +1,27 @@
+.page {
+  padding: 21px 16px 24px;
+}
+
+.status {
+  margin: 120px 0 0;
+  font-size: 14px;
+  color: #8f8f8f;
+  text-align: center;
+}
+
+.voteButton {
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 13px;
+  color: #0b0b0b;
+  cursor: pointer;
+}
+
+.voteButton:disabled {
+  cursor: default;
+}
