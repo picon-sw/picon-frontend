@@ -244,7 +244,7 @@
   cursor: pointer;
 }
 
-/* 가능한 작가 없음 */
+/* 조건에 맞는 작가 없음 · 불러오기 실패 */
 .noExperts {
   display: flex;
   flex-direction: column;
@@ -272,40 +272,6 @@
   font-size: 14px;
   line-height: 1.5;
   color: #737373;
-}
-
-.slots {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.slot {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  padding: 10px 14px;
-  border: 1px solid #b8def2;
-  border-radius: 12px;
-  background-color: #fff;
-  font: inherit;
-  cursor: pointer;
-}
-
-.slotTime {
-  font-size: 13px;
-  font-weight: 600;
-  color: #000;
-}
-
-.slotCount {
-  font-size: 12px;
-  color: #2f7fae;
 }
 
 .portfolio {

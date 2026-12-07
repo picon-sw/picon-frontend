@@ -253,7 +253,7 @@ export function RequestShootPage() {
     isShootKindDone(kind) &&
     moods.length > 0;
 
-  // TODO: API 나오면 여기서 요청서를 저장하고 받은 requestId도 state에 담기
+  // 요청서는 전문가 선택 화면에서 작가를 고르고 보낼 때 저장 (바로 의뢰는 아직 임시 데이터)
   const goToExperts = async () => {
     if (!canSubmit || sending || date === null || time === null || location === null) return;
     if (budget === null || !isShootKindDone(kind)) return;
@@ -301,6 +301,7 @@ export function RequestShootPage() {
     const state: RequestExpertsState = {
       summary,
       form: { date, time, location, people, budget, kind, moods, note: note.trim() },
+      referenceImageKey: imageKey ?? undefined,
       excludeIds: initial?.excludeIds,
     };
     navigate('/requests/new/experts', { state });

@@ -3,32 +3,26 @@ import { useLocation, useNavigate } from 'react-router';
 import backIcon from '../assets/icons/request/arrow-left.svg';
 import checkIcon from '../assets/icons/request/check.svg';
 import clockIcon from '../assets/icons/request/clock-large.svg';
+import { formatWon } from '../api/experts';
+import { findPhotoStyleId } from '../api/photoStyles';
 import {
-  fetchAvailableExperts,
-  formatSlot,
-  formatStartPrice,
-  type AvailableExperts,
-  type Expert,
-  type NearbySlot,
-} from '../api/experts';
-import { formatLocation } from '../api/places';
-import {
-  formatShootSchedule,
+  createRequest,
+  editRequestBody,
+  fetchExpertRecommendations,
+  getRequestSendError,
   readExpertsState,
-  sendRequest,
+  shootRequestBody,
+  type RecommendationQuery,
+  type RecommendedExpert,
+  type RequestCreateBody,
   type RequestDoneState,
   type RequestExpertsState,
-  type RequestSummary,
 } from '../api/requests';
 import styles from './RequestExpertsPage.module.css';
 
 const MAX_SELECTION = 5;
-
-// 주소로 바로 들어와서 요청서 화면에서 넘겨받은 정보가 없을 때 보여 줄 임시 데이터
-const SAMPLE_SUMMARY: RequestSummary = {
-  title: '경의선책거리 스냅',
-  detail: '10월 20일 (화) 14:00 · 마포구 경의선책거리 · 촬영 인원 3명',
-};
+// 카드에 보이는 포트폴리오 칸 수 (사진이 모자라면 빈 칸)
+const PORTFOLIO_SLOTS = 3;
 
 const TYPE_GUIDE = {
   shoot: '확인 후 촬영 계획과 견적서를 보내요. 촬영 후 구매한 사진은 골라서 편집을 맡길 수 있어요.',
@@ -36,14 +30,15 @@ const TYPE_GUIDE = {
 };
 
 interface ExpertCardProps {
-  expert: Expert;
+  expert: RecommendedExpert;
   selected: boolean;
   onToggle: () => void;
   onOpenProfile: () => void;
 }
 
 function ExpertCard({ expert, selected, onToggle, onOpenProfile }: ExpertCardProps) {
-  const { name, rating, reviewCount, profileImageUrl, portfolio } = expert;
+  const { nickname, rating, reviewCount, basePrice, profileImage, portfolioImages } = expert;
+  const slots = Array.from({ length: PORTFOLIO_SLOTS }, (_, index) => portfolioImages[index]);
 
   return (
     <li
@@ -51,17 +46,17 @@ function ExpertCard({ expert, selected, onToggle, onOpenProfile }: ExpertCardPro
       onClick={onToggle}
     >
       <div className={styles.cardTop}>
-        {profileImageUrl ? (
-          <img className={styles.avatar} src={profileImageUrl} alt="" />
+        {profileImage ? (
+          <img className={styles.avatar} src={profileImage} alt="" />
         ) : (
           <span className={`${styles.avatar} ${styles.avatarEmpty}`} />
         )}
 
         <div className={styles.info}>
-          <p className={styles.name}>{name}</p>
+          <p className={styles.name}>{nickname}</p>
           <p className={styles.meta}>
             <span>
-              ★ {rating.toFixed(1)} ({reviewCount}) · {formatStartPrice(expert)}
+              ★ {Number(rating).toFixed(1)} ({reviewCount}) · {formatWon(basePrice)}~
             </span>
             <button
               type="button"
@@ -81,7 +76,7 @@ function ExpertCard({ expert, selected, onToggle, onOpenProfile }: ExpertCardPro
           type="button"
           className={selected ? `${styles.select} ${styles.selectOn}` : styles.selectCircle}
           aria-pressed={selected}
-          aria-label={`${name} ${selected ? '선택 해제' : '선택'}`}
+          aria-label={`${nickname} ${selected ? '선택 해제' : '선택'}`}
           onClick={(event) => {
             event.stopPropagation();
             onToggle();
@@ -96,10 +91,10 @@ function ExpertCard({ expert, selected, onToggle, onOpenProfile }: ExpertCardPro
         </button>
       </div>
 
-      <ul className={styles.portfolio} aria-label={`${name} 포트폴리오`}>
-        {portfolio.map(({ id, imageUrl }) => (
+      <ul className={styles.portfolio} aria-label={`${nickname} 포트폴리오`}>
+        {slots.map((imageUrl, index) => (
           <li
-            key={id}
+            key={index}
             className={
               imageUrl ? styles.portfolioItem : `${styles.portfolioItem} ${styles.imageEmpty}`
             }
@@ -113,62 +108,88 @@ function ExpertCard({ expert, selected, onToggle, onOpenProfile }: ExpertCardPro
 }
 
 interface NoExpertsProps {
-  // 예: 10월 20일 (화) 14:00 마포구
-  condition: string;
-  nearby: NearbySlot[];
-  onPickSlot: (slot: NearbySlot) => void;
+  title: string;
+  text: string;
 }
 
-// 요청서 조건에 맞는 작가가 없을 때: 가까운 시간 추천
-function NoExperts({ condition, nearby, onPickSlot }: NoExpertsProps) {
+// 조건에 맞는 작가가 없거나 목록을 불러오지 못했을 때
+function NoExperts({ title, text }: NoExpertsProps) {
   return (
     <section className={styles.noExperts}>
       <span className={styles.noExpertsIcon}>
         <img src={clockIcon} alt="" />
       </span>
-      <h2 className={styles.noExpertsTitle}>이 시간에 가능한 작가가 없어요</h2>
-      <p className={styles.noExpertsText}>
-        {condition}에서 촬영할 수 있는
-        <br />
-        작가가 없어요. 가까운 시간에는 가능한 작가가 있어요.
-      </p>
-      <ul className={styles.slots} aria-label="가까운 시간">
-        {nearby.map((slot) => (
-          <li key={`${slot.date} ${slot.time}`}>
-            <button type="button" className={styles.slot} onClick={() => onPickSlot(slot)}>
-              <span className={styles.slotTime}>{formatSlot(slot)}</span>
-              <span className={styles.slotCount}>작가 {slot.expertCount}명</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      <h2 className={styles.noExpertsTitle}>{title}</h2>
+      <p className={styles.noExpertsText}>{text}</p>
     </section>
   );
 }
 
+type ListState =
+  | { kind: 'loading' }
+  | { kind: 'loaded'; experts: RecommendedExpert[] }
+  | { kind: 'error'; title: string; text: string };
+
+// 요청서 조건 → 추천 조회 조건 (촬영은 사진 스타일 소분류 ID와 지역 코드가 있어야 함)
+async function toQuery(state: RequestExpertsState): Promise<RecommendationQuery | null> {
+  if (state.editForm) return { serviceType: 'EDITING', editItems: state.editForm.items };
+  const { form } = state;
+  if (!form?.location.regionCode) return null;
+  const photoStyleId = await findPhotoStyleId(form.kind);
+  if (photoStyleId === null) return null;
+  return { serviceType: 'SHOOTING', photoStyleId, regionCode: form.location.regionCode };
+}
+
+const INVALID_FORM: ListState = {
+  kind: 'error',
+  title: '요청서 정보를 확인할 수 없어요',
+  text: '요청서를 다시 작성해 주세요.',
+};
+
 export function RequestExpertsPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const pageState = readExpertsState(location.state);
-  const summary = pageState?.summary ?? SAMPLE_SUMMARY;
-  const form = pageState?.form;
-  const kind = pageState?.kind ?? (form || !pageState ? 'shoot' : 'edit');
-  const excludeIds = pageState?.excludeIds;
-  const [result, setResult] = useState<AvailableExperts | null>(null);
+  // 주소로 바로 들어오면 요청서 값이 없어서 목록을 불러올 수 없음
+  const [pageState] = useState(() => readExpertsState(location.state));
+  const kind = pageState?.kind ?? (pageState?.form ? 'shoot' : 'edit');
+  const [list, setList] = useState<ListState>(pageState ? { kind: 'loading' } : INVALID_FORM);
   const [selectedIds, setSelectedIds] = useState<number[]>(pageState?.selectedIds ?? []);
   const [sending, setSending] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  // 요청서 조건이 바뀌면(가까운 시간 선택 등) 목록을 다시 받아 옴
   useEffect(() => {
-    let ignore = false;
-    fetchAvailableExperts(form, excludeIds, kind).then((next) => {
-      if (!ignore) setResult(next);
-    });
-    return () => {
-      ignore = true;
-    };
-  }, [form, excludeIds, kind]);
+    if (!pageState) return;
+    const controller = new AbortController();
+    const excludeIds = pageState.excludeIds ?? [];
+    toQuery(pageState)
+      .then((query) => {
+        if (!query) {
+          if (!controller.signal.aborted) setList(INVALID_FORM);
+          return;
+        }
+        return fetchExpertRecommendations(query, controller.signal).then((experts) => {
+          if (controller.signal.aborted) return;
+          setList({
+            kind: 'loaded',
+            experts: experts.filter(({ expertId }) => !excludeIds.includes(expertId)),
+          });
+        });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        const result = getRequestSendError(error);
+        if ('onboardingRequired' in result) {
+          navigate('/onboarding/terms', { replace: true });
+          return;
+        }
+        setList({
+          kind: 'error',
+          title: '작가 목록을 불러오지 못했어요',
+          text: '잠시 후 다시 시도해 주세요.',
+        });
+      });
+    return () => controller.abort();
+  }, [pageState, navigate]);
 
   // 토스트는 2초 뒤 사라짐
   useEffect(() => {
@@ -195,61 +216,73 @@ export function RequestExpertsPage() {
     setSelectedIds([...selectedIds, id]);
   };
 
-  const currentState = (): RequestExpertsState => ({
-    summary,
-    kind,
-    form,
-    excludeIds,
-    selectedIds,
-  });
-
   // 프로필을 보고 뒤로 돌아와도 고른 전문가가 남도록 지금 화면 state에 저장해 두고 이동
   const openProfile = (id: number) => {
-    navigate(location.pathname, { replace: true, state: currentState() });
-    navigate(`/requests/new/experts/${id}`);
+    if (pageState) {
+      navigate(location.pathname, { replace: true, state: { ...pageState, selectedIds } });
+    }
+    navigate(`/explore/photographers/${id}`);
   };
 
-  // 추천 시간을 고르면 요청서의 날짜·시간을 바꿔서 다시 찾음
-  const pickSlot = (slot: NearbySlot) => {
-    if (!form) return;
-    const nextForm = { ...form, date: slot.date, time: slot.time };
-    const state: RequestExpertsState = {
-      ...currentState(),
-      form: nextForm,
-      summary: {
-        ...summary,
-        detail: `${formatShootSchedule(slot.date, slot.time)} · ${formatLocation(form.location)} · 촬영 인원 ${form.people}명`,
-      },
-      selectedIds: [],
+  const experts = list.kind === 'loaded' ? list.experts : [];
+
+  // 요청서 값과 고른 작가로 요청서 등록 본문을 만듦 (만들 수 없으면 null)
+  const buildBody = async (): Promise<RequestCreateBody | null> => {
+    if (!pageState) return null;
+    const { summary, form, editForm, referenceImageKey } = pageState;
+    const note = form?.note ?? editForm?.note ?? '';
+    const base = {
+      title: summary.title,
+      requirement: note.trim() || undefined,
+      referenceImageKey,
+      expertIds: selectedIds,
     };
-    setSelectedIds([]);
-    navigate(location.pathname, { replace: true, state });
+    if (editForm) return editRequestBody(editForm, base);
+    if (!form?.location.regionCode) return null;
+    const photoStyleId = await findPhotoStyleId(form.kind);
+    return photoStyleId === null
+      ? null
+      : shootRequestBody(form, base, photoStyleId, form.location.regionCode);
   };
-
-  const experts = result?.kind === 'available' ? result.experts : [];
 
   // 뒤로 가기로 전문가 선택 화면에 다시 들어오지 않도록 replace 이동
   const send = async () => {
-    if (selectedIds.length === 0 || sending) return;
+    if (selectedIds.length === 0 || sending || !pageState) return;
     setSending(true);
     try {
-      await sendRequest(selectedIds);
+      const body = await buildBody();
+      if (!body) {
+        setToast('요청서 정보를 확인할 수 없어요. 요청서를 다시 작성해 주세요.');
+        setSending(false);
+        return;
+      }
+      await createRequest(body);
       const state: RequestDoneState = {
-        summary,
+        summary: pageState.summary,
         experts: experts
-          .filter(({ id }) => selectedIds.includes(id))
-          .map(({ id, name, profileImageUrl }) => ({ id, name, profileImageUrl })),
+          .filter(({ expertId }) => selectedIds.includes(expertId))
+          .map(({ expertId, nickname, profileImage }) => ({
+            id: expertId,
+            name: nickname,
+            profileImageUrl: profileImage ?? undefined,
+          })),
         kind,
       };
       navigate('/requests/done', { replace: true, state });
-    } catch {
-      setToast('요청을 보내지 못했어요');
+    } catch (error) {
+      const result = getRequestSendError(error);
+      if ('onboardingRequired' in result) {
+        navigate('/onboarding/terms', { replace: true });
+        return;
+      }
+      setToast(result.message);
       setSending(false);
     }
   };
 
   const selectedCount = selectedIds.length;
-  const noExperts = result?.kind === 'none';
+  const noExperts = list.kind === 'loaded' && experts.length === 0;
+  const showEmpty = list.kind === 'error' || noExperts;
 
   return (
     <main className={styles.page}>
@@ -261,24 +294,32 @@ export function RequestExpertsPage() {
       </header>
 
       <div className={styles.content}>
-        <section className={styles.summary}>
-          <p className={styles.summaryTitle}>{summary.title}</p>
-          <p className={styles.summaryDetail}>{summary.detail}</p>
-        </section>
+        {pageState && (
+          <section className={styles.summary}>
+            <p className={styles.summaryTitle}>{pageState.summary.title}</p>
+            <p className={styles.summaryDetail}>{pageState.summary.detail}</p>
+          </section>
+        )}
 
-        {result?.kind === 'none' && form ? (
+        {list.kind === 'error' && <NoExperts title={list.title} text={list.text} />}
+        {noExperts && (
           <NoExperts
-            condition={`${formatShootSchedule(form.date, form.time)} ${form.location.sigungu}`}
-            nearby={result.nearby}
-            onPickSlot={pickSlot}
+            title="조건에 맞는 작가가 없어요"
+            text={
+              kind === 'edit'
+                ? '보정 항목을 바꿔서 다시 찾아 주세요.'
+                : '촬영 종류나 지역을 바꿔서 다시 찾아 주세요.'
+            }
           />
-        ) : (
+        )}
+
+        {!showEmpty && (
           <>
-            {excludeIds && excludeIds.length > 0 && (
+            {pageState?.excludeIds && pageState.excludeIds.length > 0 && (
               <div className={styles.reRequest} role="status">
                 <p className={styles.reRequestTitle}>같은 조건으로 작가를 다시 찾았어요</p>
                 <p className={styles.reRequestText}>
-                  이미 요청한 작가 {excludeIds.length}명은 빼고 보여 드려요.
+                  이미 요청한 작가 {pageState.excludeIds.length}명은 빼고 보여 드려요.
                 </p>
               </div>
             )}
@@ -296,14 +337,14 @@ export function RequestExpertsPage() {
               </p>
             </section>
 
-            <ul className={styles.list}>
+            <ul className={styles.list} aria-busy={list.kind === 'loading'}>
               {experts.map((expert) => (
                 <ExpertCard
-                  key={expert.id}
+                  key={expert.expertId}
                   expert={expert}
-                  selected={selectedIds.includes(expert.id)}
-                  onToggle={() => toggleExpert(expert.id)}
-                  onOpenProfile={() => openProfile(expert.id)}
+                  selected={selectedIds.includes(expert.expertId)}
+                  onToggle={() => toggleExpert(expert.expertId)}
+                  onOpenProfile={() => openProfile(expert.expertId)}
                 />
               ))}
             </ul>
@@ -322,9 +363,9 @@ export function RequestExpertsPage() {
       )}
 
       <div className={styles.bottomBar}>
-        {noExperts ? (
+        {showEmpty ? (
           <button type="button" className={styles.sendButton} onClick={goBack}>
-            날짜·시간 바꾸기
+            요청서 고치기
           </button>
         ) : (
           <button
