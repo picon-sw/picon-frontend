@@ -60,8 +60,8 @@ function actionLabel({ kind, status }: MyRequest): string {
 }
 
 // 제목 아래 두 번째 줄: 제안 단계면 받은 제안 수, 그 외에는 담당 작가
-function summaryLine({ status, photographers, headline }: MyRequest): string {
-  if (status === 'proposal') return `받은 제안 ${photographers.length}건`;
+function summaryLine({ status, photographers, headline, proposalCount }: MyRequest): string {
+  if (status === 'proposal') return `받은 제안 ${proposalCount}건`;
   if (status === 'waiting') return '제안을 기다리는 중이에요';
   return photographers[0]?.name ?? headline ?? '';
 }
@@ -120,12 +120,17 @@ export function MyRequestsPage() {
     ongoing: [],
     completed: [],
   });
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     let ignore = false;
-    fetchMyRequests().then((result) => {
-      if (!ignore) setRequests(result);
-    });
+    fetchMyRequests()
+      .then((result) => {
+        if (!ignore) setRequests(result);
+      })
+      .catch(() => {
+        if (!ignore) setLoadError(true);
+      });
     return () => {
       ignore = true;
     };
@@ -176,7 +181,11 @@ export function MyRequestsPage() {
           ))}
         </ul>
       ) : (
-        <p className={styles.empty}>의뢰 내역이 없어요.</p>
+        <p className={styles.empty} role={loadError ? 'alert' : undefined}>
+          {loadError
+            ? '의뢰 내역을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'
+            : '의뢰 내역이 없어요.'}
+        </p>
       )}
     </main>
   );

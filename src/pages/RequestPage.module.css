@@ -275,3 +275,10 @@
 .photographerName {
   font-weight: 600;
 }
+
+.loadError {
+  margin: 40px 0 0;
+  font-size: 13px;
+  color: #8f8f8f;
+  text-align: center;
+}

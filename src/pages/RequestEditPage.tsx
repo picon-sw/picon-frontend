@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
-import type { RequestDoneState, RequestExpertsState } from '../api/requests';
+import {
+  EDIT_INTENSITIES,
+  EDIT_ITEMS,
+  type EditIntensity,
+  type EditItem,
+  type RequestDoneState,
+  type RequestExpertsState,
+} from '../api/requests';
 import backIcon from '../assets/icons/request/arrow-left.svg';
 import { createDirectEditRequest } from '../api/editRequests';
 import { formatWon, getExpert, editPriceOf } from '../api/experts';
@@ -17,12 +24,6 @@ import { useMoodPhotos } from '../hooks/useMoodPhotos';
 // 앱바 · 카드 · 칩 · 요청 사항 · 하단 버튼은 촬영 요청서와 같은 스타일 사용
 import shootStyles from './RequestShootPage.module.css';
 import styles from './RequestEditPage.module.css';
-
-const STRENGTHS = ['자연스럽게', '보통', '확실하게'] as const;
-const ITEMS = ['피부·잡티', '색감', '얼굴형', '체형', '배경 정리·합성', '복원'] as const;
-
-type Strength = (typeof STRENGTHS)[number];
-type Item = (typeof ITEMS)[number];
 
 const NOTE_MAX_LENGTH = 500;
 
@@ -70,9 +71,9 @@ export function RequestEditPage() {
     removePhoto: removeEditPhoto,
     retryPhoto,
   } = useEditPhotos({ onReject: setToast });
-  // 보정 강도는 다시 누르면 선택 해제 (보정 옵션은 선택 항목)
-  const [strength, setStrength] = useState<Strength | null>(null);
-  const [items, setItems] = useState<Item[]>([]);
+  // 보정 강도 1개와 보정 항목 1개 이상은 꼭 골라야 함 (작가 추천 · 요청서 등록에 필요)
+  const [strength, setStrength] = useState<EditIntensity | null>(null);
+  const [items, setItems] = useState<EditItem[]>([]);
   const [note, setNote] = useState('');
   const {
     photos,
@@ -139,7 +140,7 @@ export function RequestEditPage() {
     else navigate(-1);
   };
 
-  const toggleItem = (item: Item) => {
+  const toggleItem = (item: EditItem) => {
     setItems(items.includes(item) ? items.filter((value) => value !== item) : [...items, item]);
   };
 
@@ -147,15 +148,24 @@ export function RequestEditPage() {
   // 촬영 후 편집 맡기기는 구매한 사진에서 1장 이상 골랐으면 됨
   const canSubmit =
     (photos.length === 0 || imageKey !== null) &&
+    strength !== null &&
+    items.length > 0 &&
     (fromId !== null
       ? directExpert !== null && pickedPhotos.length > 0 && !sending
       : editPhotos.length > 0 && editPhotos.every(({ status }) => status === 'done'));
-  const itemText = ITEMS.filter((item) => items.includes(item)).join(', ');
+  // 보정 항목은 누른 순서가 아니라 화면에 보이는 순서로
+  const orderedItems = EDIT_ITEMS.filter(({ code }) => items.includes(code));
+  const itemText = orderedItems.map(({ label }) => label).join(', ');
+  const strengthLabel = EDIT_INTENSITIES.find(({ code }) => code === strength)?.label;
 
   const summaryOf = (photoCount: number) => ({
     // 제목 규칙: 사진 편집 - N장 (의뢰 메인 카드와 같음)
     title: `사진 편집 - ${photoCount}장`,
-    detail: [`사진 ${photoCount}장`, strength ? `보정 강도 ${strength}` : null, itemText || null]
+    detail: [
+      `사진 ${photoCount}장`,
+      strengthLabel ? `보정 강도 ${strengthLabel}` : null,
+      itemText || null,
+    ]
       .filter((part): part is string => part !== null)
       .join(' · '),
   });
@@ -169,8 +179,8 @@ export function RequestEditPage() {
         expertId: directExpert.id,
         sourceRequestId: source.id,
         photos: pickedPhotos.map(({ url }) => url),
-        strength,
-        items: ITEMS.filter((item) => items.includes(item)),
+        strength: strengthLabel ?? null,
+        items: orderedItems.map(({ label }) => label),
         note: note.trim(),
       });
       const { id, name, profileImageUrl } = directExpert;
@@ -195,11 +205,20 @@ export function RequestEditPage() {
     });
   };
 
-  // TODO: API 나오면 여기서 요청서(업로드한 파일 key 포함)를 저장하고 받은 requestId도 state에 담기
+  // 요청서는 전문가 선택 화면에서 작가를 고르고 보낼 때 저장
   const goToExperts = () => {
-    if (!canSubmit) return;
-    // 보정 항목은 누른 순서가 아니라 화면에 보이는 순서로
-    const state: RequestExpertsState = { summary: summaryOf(editPhotos.length), kind: 'edit' };
+    if (!canSubmit || strength === null) return;
+    const state: RequestExpertsState = {
+      summary: summaryOf(editPhotos.length),
+      kind: 'edit',
+      editForm: {
+        intensity: strength,
+        items: orderedItems.map(({ code }) => code),
+        imageKeys: editPhotos.flatMap(({ key }) => (key ? [key] : [])),
+        note: note.trim(),
+      },
+      referenceImageKey: imageKey ?? undefined,
+    };
     navigate('/requests/new/experts', { state });
   };
 
@@ -244,20 +263,20 @@ export function RequestEditPage() {
 
           <section className={shootStyles.card}>
             <h2 className={shootStyles.cardTitle}>보정 옵션</h2>
-            <p className={styles.guide}>참고용이라 편하게 골라 주세요</p>
+            <p className={styles.guide}>보정 강도와 항목을 골라 주세요</p>
 
             <div className={styles.group}>
               <span className={styles.groupLabel} id="edit-strength">
                 보정 강도
               </span>
               <div className={shootStyles.chips} role="radiogroup" aria-labelledby="edit-strength">
-                {STRENGTHS.map((option) => (
+                {EDIT_INTENSITIES.map(({ code, label }) => (
                   <Chip
-                    key={option}
-                    label={option}
+                    key={code}
+                    label={label}
                     role="radio"
-                    selected={strength === option}
-                    onClick={() => setStrength(strength === option ? null : option)}
+                    selected={strength === code}
+                    onClick={() => setStrength(code)}
                   />
                 ))}
               </div>
@@ -268,13 +287,13 @@ export function RequestEditPage() {
                 보정 항목 <span className={styles.groupHint}>여러 개 선택</span>
               </span>
               <div className={shootStyles.chips} role="group" aria-labelledby="edit-items">
-                {ITEMS.map((option) => (
+                {EDIT_ITEMS.map(({ code, label }) => (
                   <Chip
-                    key={option}
-                    label={option}
+                    key={code}
+                    label={label}
                     role="checkbox"
-                    selected={items.includes(option)}
-                    onClick={() => toggleItem(option)}
+                    selected={items.includes(code)}
+                    onClick={() => toggleItem(code)}
                   />
                 ))}
               </div>

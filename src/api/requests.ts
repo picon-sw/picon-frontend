@@ -2,7 +2,7 @@ import { isAxiosError } from 'axios';
 import type { Budget, ShootKind } from '../constants/requestOptions';
 import { formatMonthDay } from '../utils/date';
 import { client, type ApiResponse } from './client';
-import type { Mood } from './members';
+import { MOODS, type Mood } from './members';
 import type { ShootLocation } from './places';
 
 // ---- AI 채우기 (참고 사진을 보고 요청서 일부를 채워 줌) ----
@@ -50,6 +50,159 @@ export function getRequestDraftError(error: unknown) {
       return { message: 'AI가 사진을 분석하지 못했어요. 잠시 후 다시 시도해 주세요.' };
   }
   return { message: '요청사항을 채우지 못했어요. 다시 시도해 주세요.' };
+}
+
+// ---- 요청서 값 → 서버 코드 ----
+
+export type BudgetRange = 'UNDER_50K' | 'FROM_50K_TO_100K' | 'OVER_100K';
+export type EditIntensity = 'LOW' | 'MEDIUM' | 'HIGH';
+export type EditItem = 'SKIN' | 'COLOR' | 'FACE_TYPE' | 'BODY_TYPE' | 'BACKGROUND' | 'RESTORE';
+
+export const BUDGET_CODES: Record<Budget, BudgetRange> = {
+  '5만 원 이하': 'UNDER_50K',
+  '5~10만 원': 'FROM_50K_TO_100K',
+  '10만 원 이상': 'OVER_100K',
+};
+
+// 보정 강도 · 보정 항목 (화면 표시 순서)
+export const EDIT_INTENSITIES: { code: EditIntensity; label: string }[] = [
+  { code: 'LOW', label: '자연스럽게' },
+  { code: 'MEDIUM', label: '보통' },
+  { code: 'HIGH', label: '확실하게' },
+];
+export const EDIT_ITEMS: { code: EditItem; label: string }[] = [
+  { code: 'SKIN', label: '피부·잡티' },
+  { code: 'COLOR', label: '색감' },
+  { code: 'FACE_TYPE', label: '얼굴형' },
+  { code: 'BODY_TYPE', label: '체형' },
+  { code: 'BACKGROUND', label: '배경 정리·합성' },
+  { code: 'RESTORE', label: '복원' },
+];
+
+// ---- 전문가 추천 (작성 중인 요청서 조건으로 조회, 저장하지 않음) ----
+
+export type RecommendationQuery =
+  | { serviceType: 'SHOOTING'; photoStyleId: number; regionCode: number }
+  | { serviceType: 'EDITING'; editItems: EditItem[] };
+
+export interface RecommendedExpert {
+  expertId: number;
+  nickname: string;
+  // 없으면 null. URL은 최대 10분 뒤 만료되므로 저장하지 않음
+  profileImage: string | null;
+  rating: number;
+  reviewCount: number;
+  // 요청 유형(촬영/보정)의 최소 가격
+  basePrice: number;
+  // 요청 유형과 같은 포트폴리오 사진 최신 최대 3장
+  portfolioImages: string[];
+}
+
+// 최대 20명, 맞는 작가가 없으면 빈 배열
+export async function fetchExpertRecommendations(
+  query: RecommendationQuery,
+  signal?: AbortSignal,
+): Promise<RecommendedExpert[]> {
+  const params =
+    query.serviceType === 'SHOOTING'
+      ? query
+      : { serviceType: query.serviceType, editItems: query.editItems.join(',') };
+  const { data } = await client.get<ApiResponse<RecommendedExpert[]>>(
+    '/requests/expert-recommendations',
+    { params, signal },
+  );
+  if (!data.isSuccess || !data.result) throw new Error('전문가 추천 응답이 올바르지 않아요');
+  return data.result;
+}
+
+// ---- 요청서 등록 (고른 작가 1~5명에게 한 번에 보냄) ----
+
+export interface RequestCreateBase {
+  title: string;
+  requirement?: string;
+  referenceImageKey?: string;
+  expertIds: number[];
+}
+
+export type RequestCreateBody = RequestCreateBase &
+  (
+    | {
+        serviceType: 'SHOOTING';
+        photoStyleId: number;
+        regionCode: number;
+        locationDetail: string;
+        // 'YYYY-MM-DD'
+        preferredDate: string;
+        // 'HH:mm'
+        preferredTime: string;
+        peopleCount: number;
+        budgetRange: BudgetRange;
+        moods: Mood[];
+      }
+    | {
+        serviceType: 'EDITING';
+        editIntensity: EditIntensity;
+        editItems: EditItem[];
+        toEditImageKeys: string[];
+      }
+  );
+
+// 저장된 요청서 ID
+export async function createRequest(body: RequestCreateBody): Promise<number> {
+  const { data } = await client.post<ApiResponse<{ requestId: number }>>('/requests', body);
+  if (!data.isSuccess || !data.result) throw new Error('요청서 등록 응답이 올바르지 않아요');
+  return data.result.requestId;
+}
+
+// 촬영 요청서 값 → 요청서 등록 본문
+export function shootRequestBody(
+  form: ShootRequestForm,
+  base: RequestCreateBase,
+  photoStyleId: number,
+  regionCode: number,
+): RequestCreateBody {
+  return {
+    ...base,
+    serviceType: 'SHOOTING',
+    photoStyleId,
+    regionCode,
+    locationDetail: form.location.detail,
+    preferredDate: form.date,
+    preferredTime: form.time,
+    peopleCount: form.people,
+    budgetRange: BUDGET_CODES[form.budget],
+    moods: form.moods
+      .map((label) => MOODS.find((mood) => mood.label === label)?.code)
+      .filter((code): code is Mood => code !== undefined),
+  };
+}
+
+// 편집 요청서 값 → 요청서 등록 본문
+export function editRequestBody(form: EditRequestForm, base: RequestCreateBase): RequestCreateBody {
+  return {
+    ...base,
+    serviceType: 'EDITING',
+    editIntensity: form.intensity,
+    editItems: form.items,
+    toEditImageKeys: form.imageKeys,
+  };
+}
+
+// 전문가 추천 · 요청서 등록 실패 안내
+export function getRequestSendError(error: unknown) {
+  const response = isAxiosError<ApiResponse<never>>(error) ? error.response : undefined;
+  const code = response?.data?.code;
+  if (code === 'ONBOARDING_REQUIRED') return { onboardingRequired: true } as const;
+  if (code === 'IMAGE_NOT_FOUND') {
+    return { message: '사진이 아직 올라가지 않았어요. 요청서에서 사진을 다시 올려 주세요.' };
+  }
+  if (code === 'EXPERT_NOT_FOUND') {
+    return { message: '지금은 요청할 수 없는 작가가 있어요. 작가를 다시 골라 주세요.' };
+  }
+  if (response?.status === 400) {
+    return { message: '요청서 내용을 확인해 주세요. 지난 날짜거나 이미 쓴 사진일 수 있어요.' };
+  }
+  return { message: '요청을 보내지 못했어요. 잠시 후 다시 시도해 주세요.' };
 }
 
 // ---- 의뢰 화면 사이에 넘기는 값 (react-router location.state) ----
@@ -114,14 +267,27 @@ export function readShootFormDraft(state: unknown): ShootFormDraft | null {
   return isRecord(draft.location) ? (draft as unknown as ShootFormDraft) : null;
 }
 
+// 편집 요청서에 적은 값 (전문가 추천 조건, 요청서 등록에 사용)
+export interface EditRequestForm {
+  intensity: EditIntensity;
+  items: EditItem[];
+  // 업로드가 끝난 보정할 사진 key
+  imageKeys: string[];
+  note: string;
+}
+
 // 요청서 → 전문가 선택
-// TODO: API 나오면 요청서 저장 응답의 requestId를 담아 전문가 목록 요청·요청 보내기에 사용
+// 요청서는 전문가 선택 화면에서 작가를 고르고 보낼 때 저장 (요청서 등록 API가 작가 ID를 함께 받음)
 export interface RequestExpertsState {
   summary: RequestSummary;
   // 요청서 종류 (없으면 form이 있으면 촬영, 없으면 편집으로 봄)
   kind?: 'shoot' | 'edit';
   // 촬영 요청서 값 (편집 요청서는 없음)
   form?: ShootRequestForm;
+  // 편집 요청서 값 (촬영 요청서는 없음)
+  editForm?: EditRequestForm;
+  // 참고 사진 key (선택)
+  referenceImageKey?: string;
   // 같은 조건으로 다시 요청할 때 이미 요청한 작가 (목록에서 뺌)
   excludeIds?: number[];
   // 작가 프로필을 보고 돌아왔을 때 고른 전문가를 유지하려고 담아 둠
@@ -166,7 +332,21 @@ export function readExpertsState(state: unknown): RequestExpertsState | null {
     isRecord(state.form) && typeof state.form.date === 'string'
       ? (state.form as unknown as ShootRequestForm)
       : undefined;
-  return { summary: state.summary, kind, form, excludeIds, selectedIds };
+  const editForm =
+    isRecord(state.editForm) && Array.isArray(state.editForm.imageKeys)
+      ? (state.editForm as unknown as EditRequestForm)
+      : undefined;
+  const referenceImageKey =
+    typeof state.referenceImageKey === 'string' ? state.referenceImageKey : undefined;
+  return {
+    summary: state.summary,
+    kind,
+    form,
+    editForm,
+    referenceImageKey,
+    excludeIds,
+    selectedIds,
+  };
 }
 
 export function readDoneState(state: unknown): RequestDoneState | null {

@@ -107,12 +107,17 @@ export function RequestPage() {
   const navigate = useNavigate();
   const [tab, setTab] = useState<MyRequestTab>('ongoing');
   const [requests, setRequests] = useState(EMPTY_REQUESTS);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     let ignore = false;
-    fetchMyRequests().then((result) => {
-      if (!ignore) setRequests(result);
-    });
+    fetchMyRequests()
+      .then((result) => {
+        if (!ignore) setRequests(result);
+      })
+      .catch(() => {
+        if (!ignore) setLoadError(true);
+      });
     return () => {
       ignore = true;
     };
@@ -172,6 +177,12 @@ export function RequestPage() {
           />
         ))}
       </ul>
+
+      {loadError && (
+        <p className={styles.loadError} role="alert">
+          의뢰 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.
+        </p>
+      )}
     </main>
   );
 }

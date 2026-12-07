@@ -3,8 +3,7 @@ import {
   DEMO_REQUEST_PROFILE_PORTFOLIO_IMAGES,
   demoProfileImage,
 } from '../constants/demoImages';
-import { addDays, formatMonthDay, fromDateKey, toDateKey } from '../utils/date';
-import type { ShootRequestForm } from './requests';
+import { fromDateKey } from '../utils/date';
 
 // ---- 의뢰에서 보는 작가 정보 (전문가 선택 · 작가 프로필 · 받은 제안이 함께 사용) ----
 // TODO: API 나오면 이 파일의 fetch 함수 안만 client.get(...)으로 교체 (지금은 임시 데이터)
@@ -341,55 +340,4 @@ export function getExpert(id: number): Expert | null {
 
 export async function fetchExpert(id: number): Promise<Expert | null> {
   return getExpert(id);
-}
-
-// 시간이 맞는 작가가 없을 때 추천하는 가까운 시간
-export interface NearbySlot {
-  date: string;
-  time: string;
-  expertCount: number;
-}
-
-export type AvailableExperts =
-  { kind: 'available'; experts: Expert[] } | { kind: 'none'; nearby: NearbySlot[] };
-
-// 요청서 조건(날짜·시간·지역·촬영 종류)으로 촬영 가능한 작가
-// excludeIds: 이미 요청한 작가 (다시 요청할 때 제외)
-// TODO: API 연동 시 서버가 조건으로 거른 목록을 그대로 사용
-// 지금은 임시 규칙: 19시 이후는 가능한 작가가 없다고 보고 가까운 시간을 추천
-export async function fetchAvailableExperts(
-  form: ShootRequestForm | undefined,
-  excludeIds: readonly number[] = [],
-  kind: 'shoot' | 'edit' = 'shoot',
-): Promise<AvailableExperts> {
-  // 편집은 편집 전문가만 (날짜·지역 조건 없음)
-  if (kind === 'edit') {
-    return {
-      kind: 'available',
-      experts: EXPERTS.filter((expert) => isEditExpert(expert) && !excludeIds.includes(expert.id)),
-    };
-  }
-  if (form && form.time >= '19:00') {
-    return {
-      kind: 'none',
-      nearby: [
-        { date: form.date, time: '16:00', expertCount: 3 },
-        { date: nextDateKey(form.date, 1), time: form.time.replace('19', '14'), expertCount: 5 },
-        { date: nextDateKey(form.date, 2), time: '11:00', expertCount: 2 },
-      ],
-    };
-  }
-  return {
-    kind: 'available',
-    experts: EXPERTS.filter((expert) => !isEditExpert(expert) && !excludeIds.includes(expert.id)),
-  };
-}
-
-function nextDateKey(dateKey: string, days: number): string {
-  return toDateKey(addDays(fromDateKey(dateKey), days));
-}
-
-// 예: 10월 20일 (화) 16:00
-export function formatSlot({ date, time }: Pick<NearbySlot, 'date' | 'time'>): string {
-  return `${formatMonthDay(date)} ${time}`;
 }
