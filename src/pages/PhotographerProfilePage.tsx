@@ -4,9 +4,12 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import {
   fetchExpertDetail,
   fetchExpertPortfolio,
+  fetchExpertReviews,
   SPECIALTY_LABEL,
   type ExpertDetail,
   type ExpertPortfolioImage,
+  type ExpertReview,
+  type ExpertReviewSort,
 } from '../api/explore';
 import { addFavorite, removeFavorite } from '../api/favorites';
 import { shortenRegionName } from '../api/places';
@@ -22,58 +25,43 @@ import { SortDropdown } from '../components/SortDropdown';
 import styles from './PhotographerProfilePage.module.css';
 
 type ProfileTab = 'portfolio' | 'review';
-type ReviewSort = 'latest' | 'ratingHigh' | 'ratingLow';
 
-interface Review {
-  id: number;
-  // 리뷰 작성자 닉네임 (아이디는 노출하지 않음)
-  nickname: string;
-  rating: number;
-  // YYYY.MM.DD
-  date: string;
-  service: string;
-  content: string;
-}
-
-const REVIEW_SORT_OPTIONS: { value: ReviewSort; label: string }[] = [
+const REVIEW_SORT_OPTIONS: { value: ExpertReviewSort; label: string }[] = [
   { value: 'latest', label: '최신순' },
   { value: 'ratingHigh', label: '별점 높은순' },
   { value: 'ratingLow', label: '별점 낮은순' },
 ];
 
-// TODO: 리뷰 목록 API(/experts/{id}/reviews) 연동 시 교체 (임시 데이터 — Figma 예시)
-const SAMPLE_REVIEWS: Review[] = [
-  {
-    id: 1,
-    nickname: '하루',
-    rating: 5,
-    date: '2027.02.25',
-    service: '졸업사진 촬영',
-    content:
-      '처음 촬영하는 거라 긴장했는데 포즈를 친절하게 알려주셔서 편하게 촬영했어요!! 사진도 자연스럽게 나와서 정말 만족합니다.',
-  },
-  {
-    id: 2,
-    nickname: '하늘',
-    rating: 4,
-    date: '2026.11.07',
-    service: '프로필사진 촬영',
-    content:
-      '원하는 분위기를 잘 반영해 주셨고 촬영 내내 친절하셨어요. 보정 결과물도 마음에 들고 다음에도 이용하고 싶어요!',
-  },
-  {
-    id: 3,
-    nickname: '보라',
-    rating: 5,
-    date: '2026.10.30',
-    service: '졸업사진 촬영',
-    content:
-      '촬영 장소도 잘 추천해 주시고 다양한 구도로 찍어주셔서 좋았어요ㅜㅜ 결과물도 만족스럽습니다!',
-  },
-];
-
 // 포트폴리오 한 번에 불러오는 사진 수 (2열이라 짝수, 서버 최댓값 100)
 const PORTFOLIO_PAGE_SIZE = 20;
+
+// 리뷰 한 번에 불러오는 수 (서버 기본값과 같음)
+const REVIEW_PAGE_SIZE = 20;
+
+// 닉네임이 없는 회원 · 탈퇴한 회원 (서버가 둘을 구분하지 않음)
+const UNKNOWN_REVIEWER = '알 수 없음';
+
+const SEOUL_DATE_FORMAT = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+// 서버 시각(UTC) → 한국 날짜 (예: 2026-11-26T15:30:00Z → 2026.11.27). 잘못된 값이면 빈 문자열
+function formatReviewDate(createdAt: string): string {
+  const date = new Date(createdAt);
+  if (Number.isNaN(date.getTime())) return '';
+  const parts = SEOUL_DATE_FORMAT.formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((item) => item.type === type)?.value ?? '';
+  return `${part('year')}.${part('month')}.${part('day')}`;
+}
+
+// 없거나 공백뿐이면 null (그 줄을 숨김)
+function textOrNull(value: string | null): string | null {
+  return value?.trim() ? value : null;
+}
 
 // 예: 촬영 / 촬영·편집
 function formatFields({ specialties }: ExpertDetail): string {
@@ -231,6 +219,118 @@ function PortfolioTab({ expertId, hidden }: PortfolioTabProps) {
   );
 }
 
+type ReviewListStatus = 'loading' | 'done' | 'error';
+
+interface ReviewListProps {
+  expertId: number;
+  sort: ExpertReviewSort;
+}
+
+// 리뷰 목록 (서버가 정렬해서 줌). 리뷰 탭을 열 때마다 첫 페이지부터 조회
+function ReviewList({ expertId, sort }: ReviewListProps) {
+  const [reviews, setReviews] = useState<ExpertReview[]>([]);
+  // 불러올 페이지 (0부터). 바뀌면 그 페이지를 요청
+  const [page, setPage] = useState(0);
+  const [last, setLast] = useState(false);
+  const [status, setStatus] = useState<ReviewListStatus>('loading');
+  // 다시 시도할 때 같은 페이지를 한 번 더 요청하기 위한 값
+  const [retryCount, setRetryCount] = useState(0);
+  const moreTriggerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // 탭 · 정렬을 바꾼 뒤 늦게 온 응답은 무시
+    let ignore = false;
+    fetchExpertReviews(expertId, { sort, page, size: REVIEW_PAGE_SIZE })
+      .then((result) => {
+        if (ignore) return;
+        setReviews((prev) => (page === 0 ? result.content : [...prev, ...result.content]));
+        setLast(result.last);
+        setStatus('done');
+      })
+      .catch(() => {
+        // 401은 client에서 재발급 → 실패하면 로그인 화면으로 이동
+        // 404(작가 없음)는 상세 정보를 받은 뒤라 드묾 → 500 · 네트워크 오류와 같이 다시 시도
+        if (!ignore) setStatus('error');
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [expertId, sort, page, retryCount]);
+
+  // 목록 끝이 화면에 보이면 다음 페이지 요청
+  useEffect(() => {
+    const trigger = moreTriggerRef.current;
+    if (!trigger || status !== 'done' || last) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setStatus('loading');
+        setPage((prev) => prev + 1);
+      }
+    });
+    observer.observe(trigger);
+    return () => observer.disconnect();
+  }, [status, last]);
+
+  const retry = () => {
+    setStatus('loading');
+    setRetryCount((prev) => prev + 1);
+  };
+
+  return (
+    <>
+      {reviews.length > 0 && (
+        <ul className={styles.reviewList}>
+          {reviews.map(
+            ({ reviewId, reviewerNickname, rating, createdAt, serviceName, reviewContent }) => {
+              const service = textOrNull(serviceName);
+              const content = textOrNull(reviewContent);
+              return (
+                <li key={reviewId} className={styles.review}>
+                  <img className={styles.reviewUser} src={userIcon} alt="" />
+                  <div className={styles.reviewBody}>
+                    <div className={styles.reviewTop}>
+                      <span className={styles.reviewNickname}>
+                        {textOrNull(reviewerNickname) ?? UNKNOWN_REVIEWER}
+                      </span>
+                      <time className={styles.reviewDate} dateTime={createdAt}>
+                        {formatReviewDate(createdAt)}
+                      </time>
+                    </div>
+                    <Stars rating={rating} />
+                    {/* 서비스명 · 내용이 없으면 그 줄만 숨김 */}
+                    {service && <p className={styles.reviewService}>{service}</p>}
+                    {content && <p className={styles.reviewContent}>{content}</p>}
+                  </div>
+                </li>
+              );
+            },
+          )}
+        </ul>
+      )}
+
+      {status === 'loading' && <p className={styles.tabStatus}>불러오는 중…</p>}
+
+      {status === 'error' && (
+        <div className={styles.tabStatus} role="alert">
+          <p>
+            {reviews.length > 0 ? '다음 리뷰를 불러오지 못했어요.' : '리뷰를 불러오지 못했어요.'}
+          </p>
+          <button type="button" className={styles.retryButton} onClick={retry}>
+            다시 시도
+          </button>
+        </div>
+      )}
+
+      {status === 'done' && reviews.length === 0 && (
+        <p className={styles.tabStatus}>아직 작성된 리뷰가 없어요.</p>
+      )}
+
+      {/* 화면에 보이면 다음 페이지를 불러오는 표시 지점 */}
+      {status === 'done' && !last && <div ref={moreTriggerRef} className={styles.moreTrigger} />}
+    </>
+  );
+}
+
 // 작가 id별 조회 결과. 지금 주소의 id와 다르면 불러오는 중으로 봄
 type DetailState =
   | { expertId: number; status: 'done'; expert: ExpertDetail }
@@ -260,7 +360,7 @@ export function PhotographerProfilePage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [tab, setTab] = useState<ProfileTab>('portfolio');
-  const [reviewSort, setReviewSort] = useState<ReviewSort>('latest');
+  const [reviewSort, setReviewSort] = useState<ExpertReviewSort>('latest');
   const [detail, setDetail] = useState<DetailState | null>(null);
   // 다시 시도할 때 같은 작가를 한 번 더 요청하기 위한 값
   const [retryCount, setRetryCount] = useState(0);
@@ -395,15 +495,6 @@ export function PhotographerProfilePage() {
 
   const { expert } = current;
   const { nickname, rating, reviewCount, introduction, reviewSummary, profileImage } = expert;
-  // TODO: 리뷰 목록 API 연동 시 교체
-  const reviews = SAMPLE_REVIEWS;
-
-  // 날짜 문자열(YYYY.MM.DD)은 그대로 비교해도 순서가 맞음
-  const sortedReviews = [...reviews].sort((a, b) => {
-    if (reviewSort === 'ratingHigh') return b.rating - a.rating || b.date.localeCompare(a.date);
-    if (reviewSort === 'ratingLow') return a.rating - b.rating || b.date.localeCompare(a.date);
-    return b.date.localeCompare(a.date);
-  });
 
   // TODO: 지정 의뢰 생성 API가 생기면 expertId를 넘겨 바로 의뢰 (지금은 일반 의뢰로 이동)
   const requestDirectly = () => {
@@ -503,22 +594,12 @@ export function PhotographerProfilePage() {
             />
           </div>
 
-          <ul className={styles.reviewList}>
-            {sortedReviews.map(({ id, nickname, rating: reviewRating, date, service, content }) => (
-              <li key={id} className={styles.review}>
-                <img className={styles.reviewUser} src={userIcon} alt="" />
-                <div className={styles.reviewBody}>
-                  <div className={styles.reviewTop}>
-                    <span className={styles.reviewNickname}>{nickname}</span>
-                    <time className={styles.reviewDate}>{date}</time>
-                  </div>
-                  <Stars rating={reviewRating} />
-                  <p className={styles.reviewService}>{service}</p>
-                  <p className={styles.reviewContent}>{content}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
+          {/* 정렬이 바뀌면 key로 새로 만들어져 첫 페이지부터 조회 */}
+          <ReviewList
+            key={`${expert.expertId}-${reviewSort}`}
+            expertId={expert.expertId}
+            sort={reviewSort}
+          />
         </section>
       )}
 
