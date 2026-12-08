@@ -182,3 +182,49 @@ export async function fetchExpertPortfolio(expertId: number, query: ExpertPortfo
   if (!data.result) throw new Error('포트폴리오 목록 응답이 비어 있습니다.');
   return data.result;
 }
+
+// ---- 전문가 리뷰 목록 (작가 프로필 리뷰 탭) ----
+
+// latest: 최신순(기본) / ratingHigh: 별점 높은순 / ratingLow: 별점 낮은순
+// (전문가 목록 정렬의 rating과는 다른 값)
+export type ExpertReviewSort = 'latest' | 'ratingHigh' | 'ratingLow';
+
+export interface ExpertReview {
+  reviewId: number;
+  rating: number;
+  // 화면에 표시하지 않음 (Figma에 자리가 없음). 옛 데이터는 문자열이 아닌 값이 섞일 수 있음
+  reviewTags: unknown[] | null;
+  reviewContent: string | null;
+  // UTC ISO 8601 (예: 2026-11-26T09:00:00Z)
+  createdAt: string;
+  // 닉네임이 없는 회원 · 탈퇴한 회원은 null (서버가 둘을 구분하지 않음)
+  reviewerNickname: string | null;
+  // 서버가 만든 표시용 문구 (예: 졸업사진 촬영). 없으면 null
+  serviceName: string | null;
+}
+
+export interface ExpertReviewPage {
+  content: ExpertReview[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  last: boolean;
+}
+
+export interface ExpertReviewQuery {
+  sort: ExpertReviewSort;
+  // 0부터 시작
+  page: number;
+  // 서버 기본값 20
+  size: number;
+}
+
+// 작가의 리뷰 목록. 평균 평점 · 리뷰 수 · AI 요약은 상세 정보(fetchExpertDetail)에서 받음
+export async function fetchExpertReviews(expertId: number, query: ExpertReviewQuery) {
+  const { data } = await client.get<ApiResponse<ExpertReviewPage>>(`/experts/${expertId}/reviews`, {
+    params: query,
+  });
+  if (!data.result) throw new Error('리뷰 목록 응답이 비어 있습니다.');
+  return data.result;
+}
