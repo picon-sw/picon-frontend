@@ -74,7 +74,7 @@ export interface ExpertSummary {
   specialties: ExpertSpecialty[];
   // 지역 코드 오름차순 (첫 번째가 대표 활동 지역이라는 뜻은 아님)
   regions: { regionCode: number; name: string }[];
-  // TODO: 백엔드에서 추가 예정. 오기 전까지는 분야만 표시
+  // 전문가가 등록한 사진 스타일 (백엔드 #70). 개발 서버 배포 확인 전이라 안 올 수도 있게 둠
   photoStyles?: { photoStyleId: number; name: string }[];
   careerYears: number;
   rating: number;
@@ -93,20 +93,22 @@ export interface ExpertPage {
 
 // 값이 없는 조건은 보내지 않음
 export interface ExpertSearchQuery {
-  // 닉네임 · 소개글 · 사진 스타일 이름에서 찾음 (지역명은 못 찾음)
+  // 닉네임 · 소개글 · 사진 스타일 이름(소분류명이면 부모 중분류 등록 전문가 포함) ·
+  // 활동 지역의 시·도 · 시·군·구 이름에서 찾음 (예: 강남, 서울. '서울 강남'처럼 합친 말 · 강남역 같은 별칭은 못 찾음)
   keyword?: string;
   specialty?: ExploreSpecialty;
   // 경계값 포함. 분야를 안 고르면 촬영·편집 중 한 분야의 기본 가격이 맞으면 조회됨
   minPrice?: number;
   maxPrice?: number;
+  // 경계값 포함 (예: 최소 2 · 최대 4 → 경력 2~4년)
   minCareerYears?: number;
+  maxCareerYears?: number;
   sort: ExpertSort;
   // 0부터 시작
   page: number;
   // 서버 기본값 10, 최댓값 100
   size: number;
-  // TODO: 지역(regionCode)은 시·군·구 코드 1개만 정확히 일치해서 시·도 필터와 맞지 않음 → 기획 확정 후 추가
-  // TODO: 경력 'N년 미만'은 백엔드가 maxCareerYears 추가하면 연결
+  // TODO: 지역(regionCodes)은 시·군·구 코드만 받고 시·도로 펼쳐 주지 않음(최대 20개) → 시·도 필터와 맞지 않아 기획 확정 후 추가
 }
 
 // 검색어 · 필터 조건에 맞는 전문가 목록

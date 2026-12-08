@@ -52,16 +52,19 @@ const PRICE_RANGES: Record<string, { minPrice?: number; maxPrice?: number }> = {
   '20만원 이상': { minPrice: 200000 },
 };
 
-// 경력 선택지 → 서버 최소 경력 (년)
-// TODO: 'N년 미만'은 백엔드가 maxCareerYears를 추가하면 연결 (지금은 보내지 않음)
-const MIN_CAREER_YEARS: Record<string, number> = {
-  '10년 이상': 10,
+// 경력 선택지 → 서버 경력 범위 (년, 경계값 포함). 경력은 정수라 'N년 미만'은 최대 N-1년
+const CAREER_RANGES: Record<string, { minCareerYears?: number; maxCareerYears?: number }> = {
+  '1년 미만': { maxCareerYears: 0 },
+  '3년 미만': { maxCareerYears: 2 },
+  '5년 미만': { maxCareerYears: 4 },
+  '10년 미만': { maxCareerYears: 9 },
+  '10년 이상': { minCareerYears: 10 },
 };
 
 type SearchCondition = Omit<ExpertSearchQuery, 'page' | 'size'>;
 
 // 검색어 + 화면 필터 → 서버 조회 조건 (값이 없는 조건은 빼고 보냄)
-// TODO: 지역은 서버가 시·군·구 코드 1개만 받아서 시·도 필터와 맞지 않음 → 기획 확정 후 연결
+// TODO: 지역은 서버가 시·군·구 코드만 받고 시·도로 펼쳐 주지 않아(최대 20개) 시·도 필터와 맞지 않음 → 기획 확정 후 연결
 function toSearchCondition(
   keyword: string,
   filters: ExploreFilters,
@@ -74,7 +77,7 @@ function toSearchCondition(
     keyword: keyword.trim() || undefined,
     specialty: field ? SPECIALTY_BY_FIELD[field] : undefined,
     ...(price ? PRICE_RANGES[price] : {}),
-    minCareerYears: career ? MIN_CAREER_YEARS[career] : undefined,
+    ...(career ? CAREER_RANGES[career] : {}),
     sort,
   };
 }
