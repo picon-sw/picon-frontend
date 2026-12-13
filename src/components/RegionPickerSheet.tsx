@@ -8,6 +8,7 @@ import {
   type ShootLocation,
 } from '../api/places';
 import { BottomSheet } from './BottomSheet';
+import { Spinner } from './Spinner';
 import styles from './RegionPickerSheet.module.css';
 
 interface RegionPickerSheetProps {
@@ -103,7 +104,14 @@ export function RegionPickerSheet({ value, onSelect, onClose }: RegionPickerShee
     if (!searching) {
       return <p className={styles.status}>시·군·구 이름으로 검색해 주세요 (예: 마포, 서울)</p>;
     }
-    if (regionsQuery.isPending) return <p className={styles.status}>불러오는 중이에요</p>;
+    if (regionsQuery.isPending) {
+      return (
+        <p className={styles.status}>
+          <Spinner size={16} />
+          지역을 찾고 있어요
+        </p>
+      );
+    }
     if (regionsQuery.isError) {
       return (
         <p className={styles.status}>

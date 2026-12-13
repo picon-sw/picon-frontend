@@ -21,7 +21,9 @@ import heartIcon from '../assets/icons/profile/heart-black.svg';
 import starFilledIcon from '../assets/icons/profile/star-filled.svg';
 import starLargeIcon from '../assets/icons/profile/star-large.svg';
 import userIcon from '../assets/icons/profile/user.svg';
+import { Skeleton, SkeletonGroup } from '../components/Skeleton';
 import { SortDropdown } from '../components/SortDropdown';
+import { Spinner } from '../components/Spinner';
 import styles from './PhotographerProfilePage.module.css';
 
 type ProfileTab = 'portfolio' | 'review';
@@ -125,6 +127,43 @@ function PortfolioItem({ imageUrl }: PortfolioItemProps) {
   );
 }
 
+// 포트폴리오 사진 칸과 같은 비율의 불러오는 중 자리
+function PortfolioSkeleton() {
+  return (
+    <SkeletonGroup label="포트폴리오를 불러오는 중" className={styles.portfolio}>
+      {Array.from({ length: 4 }, (_, index) => (
+        <Skeleton key={index} radius={15} className={styles.portfolioItem} />
+      ))}
+    </SkeletonGroup>
+  );
+}
+
+// 작가 정보를 받기 전: 프로필 · 탭 · 포트폴리오 자리
+function ProfileSkeleton() {
+  return (
+    <SkeletonGroup label="작가 정보를 불러오는 중">
+      <div className={styles.profile}>
+        <Skeleton width={130} height={130} radius="50%" className={styles.avatar} />
+        <div className={styles.info}>
+          <Skeleton width="55%" height={26} />
+          <Skeleton width="35%" height={16} className={styles.skeletonLine} />
+          <Skeleton width="70%" height={14} className={styles.skeletonLine} />
+          <Skeleton width="90%" height={60} className={styles.skeletonLine} />
+        </div>
+      </div>
+      <div className={styles.tabs}>
+        <Skeleton width="90%" height={30} />
+        <Skeleton width="90%" height={30} />
+      </div>
+      <div className={styles.portfolio}>
+        {Array.from({ length: 4 }, (_, index) => (
+          <Skeleton key={index} radius={15} className={styles.portfolioItem} />
+        ))}
+      </div>
+    </SkeletonGroup>
+  );
+}
+
 type PortfolioStatus = 'loading' | 'done' | 'error';
 
 interface PortfolioTabProps {
@@ -194,7 +233,13 @@ function PortfolioTab({ expertId, hidden }: PortfolioTabProps) {
         </ul>
       )}
 
-      {status === 'loading' && <p className={styles.tabStatus}>불러오는 중…</p>}
+      {/* 처음 불러올 때는 사진 칸 모양, 다음 페이지는 목록 아래 스피너 */}
+      {status === 'loading' && images.length === 0 && <PortfolioSkeleton />}
+      {status === 'loading' && images.length > 0 && (
+        <div className={styles.loadingMore}>
+          <Spinner size={24} label="다음 사진을 불러오는 중" />
+        </div>
+      )}
 
       {status === 'error' && (
         <div className={styles.tabStatus} role="alert">
@@ -216,6 +261,24 @@ function PortfolioTab({ expertId, hidden }: PortfolioTabProps) {
       {/* 화면에 보이면 다음 페이지를 불러오는 표시 지점 */}
       {status === 'done' && !last && <div ref={moreTriggerRef} className={styles.moreTrigger} />}
     </div>
+  );
+}
+
+// 리뷰를 받기 전: 리뷰 한 줄과 같은 크기의 자리
+function ReviewSkeleton() {
+  return (
+    <SkeletonGroup label="리뷰를 불러오는 중" className={styles.reviewList}>
+      {Array.from({ length: 3 }, (_, index) => (
+        <div key={index} className={styles.review}>
+          <Skeleton width={32} height={32} radius="50%" />
+          <div className={styles.reviewBody}>
+            <Skeleton width="40%" height={14} />
+            <Skeleton width="30%" height={12} className={styles.skeletonLine} />
+            <Skeleton width="85%" height={13} className={styles.skeletonLine} />
+          </div>
+        </div>
+      ))}
+    </SkeletonGroup>
   );
 }
 
@@ -308,7 +371,13 @@ function ReviewList({ expertId, sort }: ReviewListProps) {
         </ul>
       )}
 
-      {status === 'loading' && <p className={styles.tabStatus}>불러오는 중…</p>}
+      {/* 처음 불러올 때는 리뷰 모양, 다음 페이지는 목록 아래 스피너 */}
+      {status === 'loading' && reviews.length === 0 && <ReviewSkeleton />}
+      {status === 'loading' && reviews.length > 0 && (
+        <div className={styles.loadingMore}>
+          <Spinner size={24} label="다음 리뷰를 불러오는 중" />
+        </div>
+      )}
 
       {status === 'error' && (
         <div className={styles.tabStatus} role="alert">
@@ -487,7 +556,7 @@ export function PhotographerProfilePage() {
             </button>
           </div>
         ) : (
-          <p className={styles.status}>불러오는 중…</p>
+          <ProfileSkeleton />
         )}
       </main>
     );

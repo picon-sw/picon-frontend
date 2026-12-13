@@ -3,6 +3,7 @@ import { ALLOWED_IMAGE_TYPES } from '../api/uploads';
 import closeIcon from '../assets/icons/explore/close.svg';
 import { MAX_MOOD_PHOTOS, type MoodPhoto } from '../hooks/useMoodPhotos';
 import styles from './MoodPhotoPicker.module.css';
+import { Spinner } from './Spinner';
 
 interface MoodPhotoPickerProps {
   photos: MoodPhoto[];
@@ -76,6 +77,7 @@ export function MoodPhotoPicker({
 
       {photos[0]?.status === 'uploading' && (
         <span className={styles.status} role="status">
+          <Spinner size={16} />
           참고 사진을 올리고 있어요
         </span>
       )}

@@ -14,6 +14,8 @@ import heartOutlineIcon from '../assets/icons/my/heart-outline.svg';
 import starOnIcon from '../assets/icons/request/star-on.svg';
 import { FilterChips } from '../components/FilterChips';
 import { PageHeader } from '../components/PageHeader';
+import { Skeleton, SkeletonGroup } from '../components/Skeleton';
+import { Spinner } from '../components/Spinner';
 import styles from './MyLikedExpertsPage.module.css';
 
 type ExpertField = 'shoot' | 'edit';
@@ -117,6 +119,21 @@ function LikedExpertCard({ expert, filter, liked, saving, onToggleLike }: LikedE
         <img src={liked ? heartFilledIcon : heartOutlineIcon} alt="" />
       </button>
     </li>
+  );
+}
+
+// 찜 목록을 받기 전: 찜 카드와 같은 크기의 자리 (2열 4개)
+function LikedExpertsSkeleton() {
+  return (
+    <SkeletonGroup label="찜한 전문가를 불러오는 중" className={styles.grid}>
+      {Array.from({ length: 4 }, (_, index) => (
+        <div key={index} className={styles.card}>
+          <Skeleton radius={12} className={styles.imageWrap} />
+          <Skeleton width="60%" height={16} className={styles.skeletonLine} />
+          <Skeleton width="40%" height={13} className={styles.skeletonLine} />
+        </div>
+      ))}
+    </SkeletonGroup>
   );
 }
 
@@ -236,7 +253,13 @@ function LikedExpertList({ filter, tabCounts, onTabCounts, onToast }: LikedExper
         </ul>
       )}
 
-      {status === 'loading' && <p className={styles.status}>불러오는 중…</p>}
+      {/* 처음 불러올 때는 카드 모양, 다음 페이지는 목록 아래 스피너 */}
+      {status === 'loading' && experts.length === 0 && <LikedExpertsSkeleton />}
+      {status === 'loading' && experts.length > 0 && (
+        <div className={styles.loadingMore}>
+          <Spinner size={24} label="다음 목록을 불러오는 중" />
+        </div>
+      )}
 
       {status === 'error' && (
         <div className={styles.status} role="alert">

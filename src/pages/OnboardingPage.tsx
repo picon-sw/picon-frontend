@@ -26,6 +26,7 @@ import sophisticatedPhoto from '../assets/icons/onboarding/04_sophisticated.jpg'
 import dreamyPhoto from '../assets/icons/onboarding/05_dreamy.jpg';
 import uniquePhoto from '../assets/icons/onboarding/06_unique.jpg';
 import dramaticPhoto from '../assets/icons/onboarding/07_dramatic.jpg';
+import { SpinnerLabel } from '../components/Spinner';
 
 // 화면에는 한글 이름, 저장할 때는 MOODS의 코드(BRIGHT 등)로 바꿔 보냄
 const photoStyles = MOODS.map((mood) => mood.label);
@@ -743,7 +744,7 @@ export function OnboardingPage() {
           disabled={!canNext || saving}
           onClick={nextStep}
         >
-          {step === 3 ? '시작하기' : '다음'}
+          {saving ? <SpinnerLabel text="저장하고 있어요" /> : step === 3 ? '시작하기' : '다음'}
         </button>
       </footer>
 

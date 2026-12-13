@@ -1,0 +1,62 @@
+.spinner {
+  display: inline-flex;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.spinner svg {
+  animation: spin 0.8s linear infinite;
+}
+
+.blue .track {
+  stroke: #eaf6fc;
+}
+
+.blue .arc {
+  stroke: #70b9df;
+}
+
+.current .track {
+  stroke: currentColor;
+  stroke-opacity: 0.25;
+}
+
+.current .arc {
+  stroke: currentColor;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 움직임 줄이기 설정: 회전 대신 천천히 깜빡임 */
+@media (prefers-reduced-motion: reduce) {
+  .spinner svg {
+    animation: blink 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.4;
+  }
+}
+
+/* 버튼 안 스피너 + 문구 */
+.label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}

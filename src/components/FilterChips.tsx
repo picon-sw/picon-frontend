@@ -3,7 +3,8 @@ import styles from './FilterChips.module.css';
 interface FilterChipOption<T extends string> {
   value: T;
   label: string;
-  count: number;
+  // 불러오는 중이라 아직 모르면 비워 둠 (숫자 없이 이름만)
+  count?: number;
 }
 
 interface FilterChipsProps<T extends string> {
@@ -33,7 +34,7 @@ export function FilterChips<T extends string>({
             className={value === option.value ? `${styles.chip} ${styles.chipActive}` : styles.chip}
             onClick={() => onChange(option.value)}
           >
-            {option.label} {option.count}
+            {option.count === undefined ? option.label : `${option.label} ${option.count}`}
           </button>
         ))}
       </div>

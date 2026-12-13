@@ -24,6 +24,8 @@ import {
   type ExploreFilterKey,
   type ExploreFilters,
 } from '../constants/exploreFilters';
+import { Skeleton, SkeletonGroup } from '../components/Skeleton';
+import { Spinner } from '../components/Spinner';
 import { useRecentKeywords } from '../hooks/useRecentKeywords';
 // 상단(뒤로가기·제목·검색창)은 일반검색 화면과 같은 스타일 사용
 import searchStyles from './ExploreSearchPage.module.css';
@@ -161,6 +163,24 @@ function ExpertCard({ expert, specialty }: ExpertCardProps) {
 
 type LoadStatus = 'loading' | 'done' | 'error' | 'invalid';
 
+// 처음 불러올 때 채워 둘 작가 카드 수 (첫 화면을 채울 만큼)
+const SKELETON_COUNT = 3;
+
+// 작가 카드와 같은 크기의 불러오는 중 자리
+function ExpertCardSkeleton() {
+  return (
+    <div className={styles.card}>
+      <Skeleton width={111} height={146} radius={15} />
+      <div className={styles.info}>
+        <Skeleton width="60%" height={18} />
+        <Skeleton width="45%" height={13} className={styles.skeletonLine} />
+        <Skeleton width="50%" height={13} className={styles.skeletonLine} />
+        <Skeleton width="40%" height={16} className={styles.skeletonLine} />
+      </div>
+    </div>
+  );
+}
+
 interface ExpertResultsProps {
   condition: SearchCondition;
 }
@@ -234,7 +254,19 @@ function ExpertResults({ condition }: ExpertResultsProps) {
         </ul>
       )}
 
-      {status === 'loading' && <p className={styles.status}>불러오는 중…</p>}
+      {/* 처음 불러올 때는 작가 카드 모양, 다음 페이지는 목록 아래 스피너 */}
+      {status === 'loading' && experts.length === 0 && (
+        <SkeletonGroup label="작가 목록을 불러오는 중" className={styles.list}>
+          {Array.from({ length: SKELETON_COUNT }, (_, index) => (
+            <ExpertCardSkeleton key={index} />
+          ))}
+        </SkeletonGroup>
+      )}
+      {status === 'loading' && experts.length > 0 && (
+        <div className={styles.loadingMore}>
+          <Spinner size={24} label="다음 목록을 불러오는 중" />
+        </div>
+      )}
 
       {status === 'invalid' && (
         <p className={styles.status} role="alert">

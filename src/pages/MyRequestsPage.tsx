@@ -12,6 +12,7 @@ import {
 import { FilterChips } from '../components/FilterChips';
 import { PageHeader } from '../components/PageHeader';
 import { SegmentTabs } from '../components/SegmentTabs';
+import { Skeleton, SkeletonGroup } from '../components/Skeleton';
 import styles from './MyRequestsPage.module.css';
 
 type KindTab = MyRequest['kind'];
@@ -111,6 +112,23 @@ function RequestCard({ request, onOpen }: RequestCardProps) {
   );
 }
 
+// 의뢰 내역을 받기 전: 의뢰 카드와 같은 크기의 자리
+function RequestCardSkeleton() {
+  return (
+    <div className={styles.card}>
+      <div className={styles.cardTop}>
+        <Skeleton width={76} height={76} radius={10} />
+        <div className={styles.info}>
+          <Skeleton width={72} height={18} radius={9} />
+          <Skeleton width="70%" height={16} />
+          <Skeleton width="50%" height={13} />
+        </div>
+      </div>
+      <Skeleton height={37} radius={10} />
+    </div>
+  );
+}
+
 // 내 의뢰 내역 (나의 활동 → 내 의뢰 내역). 의뢰 탭과 같은 데이터
 export function MyRequestsPage() {
   const navigate = useNavigate();
@@ -120,6 +138,7 @@ export function MyRequestsPage() {
     ongoing: [],
     completed: [],
   });
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
@@ -130,6 +149,9 @@ export function MyRequestsPage() {
       })
       .catch(() => {
         if (!ignore) setLoadError(true);
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
       });
     return () => {
       ignore = true;
@@ -162,7 +184,8 @@ export function MyRequestsPage() {
           options={filters.map(({ value, label, items }) => ({
             value,
             label,
-            count: items.length,
+            // 불러오는 동안은 0건으로 보이지 않게 숫자를 숨김
+            count: loading ? undefined : items.length,
           }))}
           value={filter}
           onChange={setFilter}
@@ -170,7 +193,13 @@ export function MyRequestsPage() {
         />
       </div>
 
-      {visible.length > 0 ? (
+      {loading ? (
+        <SkeletonGroup label="의뢰 내역을 불러오는 중" className={styles.list}>
+          {Array.from({ length: 3 }, (_, index) => (
+            <RequestCardSkeleton key={index} />
+          ))}
+        </SkeletonGroup>
+      ) : visible.length > 0 ? (
         <ul className={styles.list}>
           {visible.map((request) => (
             <RequestCard
