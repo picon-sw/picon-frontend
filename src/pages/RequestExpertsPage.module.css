@@ -359,3 +359,8 @@
   color: #8f8f8f;
   cursor: default;
 }
+
+/* 작가 카드 스켈레톤의 줄 간격 */
+.skeletonLine {
+  margin-top: 6px;
+}

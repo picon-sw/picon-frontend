@@ -255,3 +255,10 @@
 .moreTrigger {
   height: 1px;
 }
+
+/* 다음 페이지 불러오는 중 */
+.loadingMore {
+  display: flex;
+  justify-content: center;
+  padding: 24px 0;
+}

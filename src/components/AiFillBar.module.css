@@ -55,3 +55,10 @@
   color: #8f8f8f;
   cursor: default;
 }
+
+/* 생성 중: 스피너 + 문구 */
+.busy {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

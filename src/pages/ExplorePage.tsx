@@ -3,6 +3,8 @@ import { Link } from 'react-router';
 import { fetchPortfolioImages, type ExploreSpecialty, type PortfolioImage } from '../api/explore';
 import chevronDownIcon from '../assets/icons/explore/chevron-down.svg';
 import searchIcon from '../assets/icons/explore/search.svg';
+import { Skeleton, SkeletonGroup } from '../components/Skeleton';
+import { Spinner } from '../components/Spinner';
 import styles from './ExplorePage.module.css';
 
 const TABS: { value: ExploreSpecialty; label: string }[] = [
@@ -12,6 +14,8 @@ const TABS: { value: ExploreSpecialty; label: string }[] = [
 
 // 한 번에 불러오는 이미지 수 (서버 최댓값 100)
 const PAGE_SIZE = 20;
+// 처음 불러올 때 채워 둘 사진 칸 수 (첫 화면을 채울 만큼)
+const SKELETON_COUNT = 6;
 
 type LoadStatus = 'loading' | 'done' | 'error';
 
@@ -216,7 +220,19 @@ export function ExplorePage() {
         </ul>
       )}
 
-      {status === 'loading' && <p className={styles.status}>불러오는 중…</p>}
+      {/* 처음 불러올 때는 사진 칸 모양, 다음 페이지는 목록 아래 스피너 */}
+      {status === 'loading' && images.length === 0 && (
+        <SkeletonGroup label="포트폴리오를 불러오는 중" className={styles.grid}>
+          {Array.from({ length: SKELETON_COUNT }, (_, index) => (
+            <Skeleton key={index} height={267} radius={15} />
+          ))}
+        </SkeletonGroup>
+      )}
+      {status === 'loading' && images.length > 0 && (
+        <div className={styles.loadingMore}>
+          <Spinner size={24} label="다음 목록을 불러오는 중" />
+        </div>
+      )}
 
       {status === 'error' && (
         <div className={styles.status} role="alert">

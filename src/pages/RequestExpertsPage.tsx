@@ -18,6 +18,8 @@ import {
   type RequestDoneState,
   type RequestExpertsState,
 } from '../api/requests';
+import { Skeleton, SkeletonGroup } from '../components/Skeleton';
+import { SpinnerLabel } from '../components/Spinner';
 import styles from './RequestExpertsPage.module.css';
 
 const MAX_SELECTION = 5;
@@ -104,6 +106,26 @@ function ExpertCard({ expert, selected, onToggle, onOpenProfile }: ExpertCardPro
         ))}
       </ul>
     </li>
+  );
+}
+
+// 추천 작가를 받기 전: 작가 카드와 같은 크기의 자리
+function ExpertCardSkeleton() {
+  return (
+    <div className={styles.card}>
+      <div className={styles.cardTop}>
+        <Skeleton width={40} height={40} radius="50%" />
+        <div className={styles.info}>
+          <Skeleton width="40%" height={15} />
+          <Skeleton width="65%" height={12} className={styles.skeletonLine} />
+        </div>
+      </div>
+      <div className={styles.portfolio}>
+        {Array.from({ length: PORTFOLIO_SLOTS }, (_, index) => (
+          <Skeleton key={index} radius={10} className={styles.portfolioItem} />
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -337,7 +359,15 @@ export function RequestExpertsPage() {
               </p>
             </section>
 
-            <ul className={styles.list} aria-busy={list.kind === 'loading'}>
+            {list.kind === 'loading' && (
+              <SkeletonGroup label="추천 작가를 불러오는 중" className={styles.list}>
+                {Array.from({ length: 3 }, (_, index) => (
+                  <ExpertCardSkeleton key={index} />
+                ))}
+              </SkeletonGroup>
+            )}
+
+            <ul className={styles.list}>
               {experts.map((expert) => (
                 <ExpertCard
                   key={expert.expertId}
@@ -374,9 +404,13 @@ export function RequestExpertsPage() {
             disabled={selectedCount === 0 || sending}
             onClick={send}
           >
-            {selectedCount === 0
-              ? '전문가를 선택해 주세요'
-              : `선택한 ${selectedCount}명에게 요청 보내기`}
+            {sending ? (
+              <SpinnerLabel text="요청을 보내고 있어요" />
+            ) : selectedCount === 0 ? (
+              '전문가를 선택해 주세요'
+            ) : (
+              `선택한 ${selectedCount}명에게 요청 보내기`
+            )}
           </button>
         )}
       </div>

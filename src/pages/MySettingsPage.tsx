@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { logout } from '../api/auth';
 import chevronRightIcon from '../assets/icons/explore/chevron-right.svg';
 import { PageHeader } from '../components/PageHeader';
+import { SpinnerLabel } from '../components/Spinner';
 import styles from './MySettingsPage.module.css';
 
 // to가 없는 메뉴는 아직 화면이 없어 버튼만 표시
@@ -53,7 +54,7 @@ export function MySettingsPage() {
         onClick={handleLogout}
         disabled={loggingOut}
       >
-        로그아웃
+        {loggingOut ? <SpinnerLabel text="로그아웃하고 있어요" /> : '로그아웃'}
       </button>
     </main>
   );

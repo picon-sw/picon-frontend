@@ -1,0 +1,54 @@
+.screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  min-height: 100dvh;
+  padding: 24px;
+  opacity: 0;
+  animation: appear 0.2s ease-out 0.3s forwards;
+}
+
+/* 조리개가 닫혔다 열리는 동안 전체도 천천히 회전 */
+.aperture {
+  animation: turn 1.6s ease-in-out infinite;
+}
+
+.message {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: #2f7fae;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes appear {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(120deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen {
+    animation-duration: 0s;
+  }
+
+  .aperture {
+    animation: none;
+  }
+}

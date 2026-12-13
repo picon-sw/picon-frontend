@@ -1,6 +1,7 @@
 import sparklesIcon from '../assets/icons/request/sparkles.svg';
 import type { AiFillStatus } from '../hooks/useAiFill';
 import styles from './AiFillBar.module.css';
+import { Spinner } from './Spinner';
 
 interface AiFillBarProps {
   status: AiFillStatus;
@@ -45,7 +46,14 @@ export function AiFillBar({ status, idleMessage, errorMessage, onFill, disabled 
           aria-busy={status === 'loading'}
           onClick={onFill}
         >
-          {BUTTON_LABEL[status]}
+          {status === 'loading' ? (
+            <span className={styles.busy}>
+              <Spinner size={12} tone="current" />
+              {BUTTON_LABEL[status]}
+            </span>
+          ) : (
+            BUTTON_LABEL[status]
+          )}
         </button>
       </div>
     </section>

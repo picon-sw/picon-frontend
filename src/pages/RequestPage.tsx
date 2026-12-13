@@ -9,6 +9,7 @@ import {
   type MyRequestTab,
 } from '../api/myRequests';
 import calendarIcon from '../assets/icons/request/calendar.svg';
+import { Skeleton, SkeletonGroup } from '../components/Skeleton';
 import { DEMO_REQUEST_BANNER_IMAGE } from '../constants/demoImages';
 import styles from './RequestPage.module.css';
 
@@ -103,10 +104,26 @@ function RequestCard({ request, tab, highlighted, onOpen }: RequestCardProps) {
   );
 }
 
+// 의뢰 목록을 받기 전: 의뢰 카드와 같은 크기의 자리
+function RequestCardSkeleton() {
+  return (
+    <div className={styles.card}>
+      <Skeleton width={56} height={22} radius={11} />
+      <Skeleton width="60%" height={18} />
+      <Skeleton width="45%" height={13} />
+      <div className={styles.cardFooter}>
+        <Skeleton width={28} height={28} radius="50%" />
+        <Skeleton width="50%" height={13} />
+      </div>
+    </div>
+  );
+}
+
 export function RequestPage() {
   const navigate = useNavigate();
   const [tab, setTab] = useState<MyRequestTab>('ongoing');
   const [requests, setRequests] = useState(EMPTY_REQUESTS);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
@@ -117,6 +134,9 @@ export function RequestPage() {
       })
       .catch(() => {
         if (!ignore) setLoadError(true);
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
       });
     return () => {
       ignore = true;
@@ -156,10 +176,19 @@ export function RequestPage() {
             className={tab === value ? `${styles.tab} ${styles.tabActive}` : styles.tab}
             onClick={() => setTab(value)}
           >
-            {label} {requests[value].length}
+            {/* 불러오는 동안은 0건으로 보이지 않게 숫자를 숨김 */}
+            {loading ? label : `${label} ${requests[value].length}`}
           </button>
         ))}
       </div>
+
+      {loading && (
+        <SkeletonGroup label="의뢰 목록을 불러오는 중" className={styles.list}>
+          {Array.from({ length: 2 }, (_, index) => (
+            <RequestCardSkeleton key={index} />
+          ))}
+        </SkeletonGroup>
+      )}
 
       <ul className={styles.list}>
         {requests[tab].map((request) => (

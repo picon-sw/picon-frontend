@@ -427,6 +427,18 @@
   height: 1px;
 }
 
+/* 다음 페이지 불러오는 중 */
+.loadingMore {
+  display: flex;
+  justify-content: center;
+  padding: 24px 0;
+}
+
+/* 프로필 스켈레톤의 줄 간격 */
+.skeletonLine {
+  margin-top: 12px;
+}
+
 /* 작가 정보를 받기 전 · 찜 요청 중 */
 .like:disabled {
   cursor: default;

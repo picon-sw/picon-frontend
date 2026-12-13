@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { checkKakaoState, loginWithKakao } from '../api/auth';
 import { clearSession } from '../api/authStore';
+import { LoadingScreen } from '../components/LoadingScreen';
 import styles from './KakaoCallbackPage.module.css';
 
 // 카카오 로그인 후 돌아오는 화면 (/oauth/kakao/callback?code=...&state=...)
@@ -42,18 +43,14 @@ export function KakaoCallbackPage() {
       });
   }, [navigate, searchParams]);
 
+  if (!failed) return <LoadingScreen message="로그인 중이에요" />;
+
   return (
     <main className={styles.page}>
-      {failed ? (
-        <>
-          <p className={styles.message}>카카오 로그인에 실패했어요.</p>
-          <Link to="/onboarding" replace className={styles.retry}>
-            다시 로그인하기
-          </Link>
-        </>
-      ) : (
-        <p className={styles.message}>로그인 중이에요...</p>
-      )}
+      <p className={styles.message}>카카오 로그인에 실패했어요.</p>
+      <Link to="/onboarding" replace className={styles.retry}>
+        다시 로그인하기
+      </Link>
     </main>
   );
 }
