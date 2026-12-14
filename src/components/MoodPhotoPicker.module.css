@@ -21,6 +21,13 @@
   color: #000;
 }
 
+/* 제목 옆 (선택) */
+.optional {
+  font-size: 12px;
+  font-weight: 400;
+  color: #8f8f8f;
+}
+
 .limit {
   font-size: 11px;
   color: #000;

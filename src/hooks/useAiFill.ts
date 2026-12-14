@@ -12,7 +12,8 @@ export type AiFillStatus = 'idle' | 'loading' | 'done' | 'empty' | 'error';
 interface UseAiFillOptions {
   imageKey: string | null;
   serviceType: DraftServiceType;
-  onFilled: (draft: RequestDraft) => boolean;
+  // 채운 항목이 있으면 true (촬영 종류처럼 목록을 받아야 하면 Promise)
+  onFilled: (draft: RequestDraft) => boolean | Promise<boolean>;
 }
 
 export function useAiFill({ imageKey, serviceType, onFilled }: UseAiFillOptions) {
@@ -50,7 +51,9 @@ export function useAiFill({ imageKey, serviceType, onFilled }: UseAiFillOptions)
         });
         return;
       }
-      setResult({ imageKey, status: onFilled(draft) ? 'done' : 'empty' });
+      const filled = await onFilled(draft);
+      if (controller.signal.aborted) return;
+      setResult({ imageKey, status: filled ? 'done' : 'empty' });
     } catch (error) {
       if (controller.signal.aborted) return;
       const details = getRequestDraftError(error);
