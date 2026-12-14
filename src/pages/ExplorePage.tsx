@@ -69,33 +69,33 @@ function PortfolioCard({ image }: PortfolioCardProps) {
   );
 }
 
-// TODO: 해시태그 목록 확정 시 교체 (제품사진 이후는 임시 값)
-const TAGS = [
-  '추천',
-  '증명사진',
-  '웨딩',
-  '프로필',
-  '가족사진',
-  '제품사진',
-  '졸업사진',
-  '취업사진',
-  '여권사진',
-  '바디프로필',
-  '커플사진',
-  '우정사진',
-  '반려동물',
-  '돌사진',
-  '만삭사진',
-  '스냅',
-  '행사사진',
-  '화보',
-  '야외촬영',
-  '보정',
+interface ExploreTag {
+  label: string;
+  // 사진 스타일 ID (GET /photo-styles). 추천은 없음 = 전체 최신순
+  photoStyleId?: number;
+}
+
+// 해시태그 → 사진 스타일 ID (백엔드 12/14 답변서 대응표, A안)
+// 빠진 해시태그: 제품사진 · 행사사진(중분류는 하위 소분류를 포함하지 않음), 반려동물(대분류 미지원),
+// 취업사진 · 여권사진(증명사진과 같은 결과), 스냅 · 야외촬영(대응 분류 없음), 보정(편집 탭과 중복)
+const TAGS: ExploreTag[] = [
+  { label: '추천' },
+  { label: '증명사진', photoStyleId: 1102 },
+  { label: '웨딩', photoStyleId: 1304 },
+  { label: '프로필', photoStyleId: 1101 },
+  { label: '가족사진', photoStyleId: 1303 },
+  { label: '졸업사진', photoStyleId: 1201 },
+  { label: '바디프로필', photoStyleId: 1104 },
+  { label: '커플사진', photoStyleId: 1301 },
+  { label: '우정사진', photoStyleId: 1302 },
+  { label: '돌사진', photoStyleId: 1204 },
+  { label: '만삭사진', photoStyleId: 1205 },
+  { label: '화보', photoStyleId: 1103 },
 ];
 
 export function ExplorePage() {
   const [tab, setTab] = useState<ExploreSpecialty>('SHOOTING');
-  // TODO: 태그 필터는 백엔드 미구현이라 화면에서 선택만 됨 (어떤 태그든 같은 최신순 목록)
+  // 탭을 바꿔도 고른 해시태그는 유지 (촬영 · 편집 모두 사진 스타일로 걸러짐)
   const [tag, setTag] = useState(TAGS[0]);
   const [tagsExpanded, setTagsExpanded] = useState(false);
 
@@ -109,9 +109,14 @@ export function ExplorePage() {
   const moreTriggerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // 탭을 빠르게 바꾸면 이전 탭 응답이 늦게 와도 무시
+    // 탭 · 해시태그를 빠르게 바꾸면 이전 응답이 늦게 와도 무시
     let ignore = false;
-    fetchPortfolioImages({ specialty: tab, page, size: PAGE_SIZE })
+    fetchPortfolioImages({
+      specialty: tab,
+      page,
+      size: PAGE_SIZE,
+      photoStyleId: tag.photoStyleId,
+    })
       .then((result) => {
         if (ignore) return;
         setImages((prev) => (page === 0 ? result.content : [...prev, ...result.content]));
@@ -126,7 +131,7 @@ export function ExplorePage() {
     return () => {
       ignore = true;
     };
-  }, [tab, page, retryCount]);
+  }, [tab, tag, page, retryCount]);
 
   // 목록 끝이 화면에 보이면 다음 페이지 요청
   useEffect(() => {
@@ -142,13 +147,24 @@ export function ExplorePage() {
     return () => observer.disconnect();
   }, [status, last]);
 
-  function changeTab(next: ExploreSpecialty) {
-    if (next === tab) return;
-    setTab(next);
+  // 조건이 바뀌면 목록을 비우고 첫 페이지부터
+  function resetList() {
     setImages([]);
     setPage(0);
     setLast(false);
     setStatus('loading');
+  }
+
+  function changeTab(next: ExploreSpecialty) {
+    if (next === tab) return;
+    setTab(next);
+    resetList();
+  }
+
+  function changeTag(next: ExploreTag) {
+    if (next === tag) return;
+    setTag(next);
+    resetList();
   }
 
   function retry() {
@@ -198,15 +214,15 @@ export function ExplorePage() {
           <img src={chevronDownIcon} alt="" />
         </button>
         <div id="explore-tags" className={styles.tags}>
-          {TAGS.map((name) => (
+          {TAGS.map((item) => (
             <button
-              key={name}
+              key={item.label}
               type="button"
-              aria-pressed={tag === name}
-              className={tag === name ? `${styles.tag} ${styles.tagActive}` : styles.tag}
-              onClick={() => setTag(name)}
+              aria-pressed={tag === item}
+              className={tag === item ? `${styles.tag} ${styles.tagActive}` : styles.tag}
+              onClick={() => changeTag(item)}
             >
-              #{name}
+              #{item.label}
             </button>
           ))}
         </div>
@@ -246,7 +262,11 @@ export function ExplorePage() {
       )}
 
       {status === 'done' && images.length === 0 && (
-        <p className={styles.status}>아직 등록된 포트폴리오가 없어요.</p>
+        <p className={styles.status}>
+          {tag.photoStyleId
+            ? `#${tag.label} 포트폴리오가 아직 없어요.`
+            : '아직 등록된 포트폴리오가 없어요.'}
+        </p>
       )}
 
       {/* 화면에 보이면 다음 페이지를 불러오는 표시 지점 */}

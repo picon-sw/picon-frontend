@@ -37,10 +37,12 @@ export interface PortfolioImageQuery {
   page: number;
   // 서버 기본값 10, 최댓값 100
   size: number;
+  // 사진 스타일 중분류 · 소분류 ID 하나 (대분류 · 여러 개는 400). 생략하면 전체
+  // 사진 한 장이 아니라 그 사진을 올린 작가의 사진 스타일로 걸러짐
+  photoStyleId?: number;
 }
 
 // 탐색 메인 포트폴리오 이미지 목록 (최신 등록순)
-// TODO: tag 필터는 백엔드 미구현이라 보내지 않음 (보내면 400). 기획 확정 후 추가
 export async function fetchPortfolioImages(query: PortfolioImageQuery) {
   const { data } = await client.get<ApiResponse<PortfolioImagePage>>('/portfolio-images', {
     params: query,
