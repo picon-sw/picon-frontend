@@ -124,13 +124,6 @@ export const DEMO_ONBOARDING_STYLE_IMAGES: Record<string, string> = {
   기타: onboarding4,
 };
 
-// 나의 활동 썸네일
-export const DEMO_MY_ACTIVITY_IMAGES = {
-  requests: [home3, search2, portfolio3], // 내 의뢰 내역
-  liked: [search1, search3, search4], // 찜한 전문가 (탐색 카드 사진)
-  votes: [contest1, home4], // 콘테스트 투표 내역
-};
-
 // 촬영 후 작가가 보낸 사진 (사진 고르기 · 구매)
 export const DEMO_DELIVERED_PHOTOS = [
   portfolio1,

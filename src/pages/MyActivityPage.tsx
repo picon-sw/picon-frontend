@@ -1,76 +1,154 @@
+import { useQuery } from '@tanstack/react-query';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { fetchMyFavorites } from '../api/favorites';
+import { fetchMyRequests, MY_REQUEST_STATUS_LABEL } from '../api/myRequests';
 import chevronRightIcon from '../assets/icons/explore/chevron-right.svg';
-import { DEMO_MY_ACTIVITY_IMAGES } from '../constants/demoImages';
 import { PageHeader } from '../components/PageHeader';
+import { Skeleton, SkeletonGroup } from '../components/Skeleton';
 import styles from './MyActivityPage.module.css';
+
+// 섹션마다 미리 보여줄 개수
+const PREVIEW_COUNT = 3;
 
 interface ImageItem {
   id: number;
-  // 백엔드에서 받은 이미지 URL. 없으면 빈 칸으로 표시
-  imageUrl?: string;
+  // 백엔드에서 받은 이미지 URL (Pre-signed URL은 저장하지 않음). 없으면 빈 칸
+  imageUrl: string | null;
 }
 
-interface MyReview {
+interface RequestItem {
   id: number;
-  photographerName: string;
-  rating: number;
-  content: string;
+  kindLabel: string;
+  title: string;
+  statusLabel: string;
 }
 
-// TODO: 시연용 사진 (API 연동 시 toImageItems와 DEMO_MY_ACTIVITY_IMAGES 삭제)
-function toImageItems(imageUrls: string[]): ImageItem[] {
-  return imageUrls.map((imageUrl, index) => ({ id: index + 1, imageUrl }));
+// 내 의뢰: 진행 중 → 완료 순으로 앞에서 3개
+// 의뢰 목록 API에 사진이 없어 사진 대신 제목 · 상태를 보여줌
+// TODO: 의뢰 대표 사진이 생기면 사진 칸으로 교체 검토
+async function fetchRequestPreview(): Promise<RequestItem[]> {
+  const { ongoing, completed } = await fetchMyRequests();
+  return [...ongoing, ...completed].slice(0, PREVIEW_COUNT).map((request) => ({
+    id: request.id,
+    kindLabel: request.kind === 'edit' ? '편집' : '촬영',
+    title: request.title,
+    statusLabel: MY_REQUEST_STATUS_LABEL[request.status],
+  }));
 }
 
-// TODO: API 연동 시 교체 (임시 데이터)
-const SAMPLE_REQUESTS: ImageItem[] = toImageItems(DEMO_MY_ACTIVITY_IMAGES.requests);
-const SAMPLE_REVIEW: MyReview = {
-  id: 1,
-  photographerName: '서하 작가',
-  rating: 4.5,
-  content: '포즈를 친절하게 알려주셔서 편하게 촬영했어요. 사진도 자연스럽게 나와서 만족해요!',
-};
-const SAMPLE_LIKED: ImageItem[] = toImageItems(DEMO_MY_ACTIVITY_IMAGES.liked);
-const SAMPLE_VOTES: ImageItem[] = toImageItems(DEMO_MY_ACTIVITY_IMAGES.votes);
+// 찜한 전문가: 최근 찜한 순 3명의 대표 사진
+async function fetchLikedPreview(): Promise<ImageItem[]> {
+  const { content } = await fetchMyFavorites({ page: 0, size: PREVIEW_COUNT });
+  return content.map((expert) => ({
+    id: expert.expertId,
+    imageUrl: expert.representativeImage,
+  }));
+}
 
 interface SectionHeaderProps {
   title: string;
-  // 전체 목록 화면 주소. 없으면 화살표만 표시
+  // 전체 목록 화면 주소. 없으면(준비 중) 화살표 없이 제목만
   to?: string;
 }
 
 // 섹션 제목 + 오른쪽 화살표 (누르면 전체 목록)
 function SectionHeader({ title, to }: SectionHeaderProps) {
-  const content = (
-    <>
+  if (!to) {
+    return (
+      <div className={styles.sectionHeader}>
+        <h2 className={styles.sectionTitle}>{title}</h2>
+      </div>
+    );
+  }
+  return (
+    <Link to={to} className={styles.sectionHeader} aria-label={`${title} 전체 보기`}>
       <h2 className={styles.sectionTitle}>{title}</h2>
       <img src={chevronRightIcon} alt="" />
-    </>
-  );
-  return to ? (
-    <Link to={to} className={styles.sectionHeader} aria-label={`${title} 전체 보기`}>
-      {content}
     </Link>
-  ) : (
-    <div className={styles.sectionHeader}>{content}</div>
   );
 }
 
-interface ImageListProps {
-  items: ImageItem[];
-  variant: 'thumbnail' | 'card';
+interface PreviewImageProps {
+  imageUrl: string | null;
 }
 
-function ImageList({ items, variant }: ImageListProps) {
+// 사진이 없거나 못 불러오면(URL 만료 등) 회색 빈 칸
+function PreviewImage({ imageUrl }: PreviewImageProps) {
+  const [failed, setFailed] = useState(false);
+  const empty = !imageUrl || failed;
   return (
-    <ul className={variant === 'card' ? styles.cards : styles.thumbnails}>
-      {items.map(({ id, imageUrl }) => (
-        <li key={id} className={imageUrl ? styles.image : `${styles.image} ${styles.imageEmpty}`}>
-          {imageUrl && <img src={imageUrl} alt="" />}
+    <li className={empty ? `${styles.image} ${styles.imageEmpty}` : styles.image}>
+      {!empty && <img src={imageUrl} alt="" onError={() => setFailed(true)} />}
+    </li>
+  );
+}
+
+interface PreviewProps<T> {
+  queryKey: readonly string[];
+  queryFn: () => Promise<T[]>;
+  // 스크린 리더 안내에 쓰는 섹션 이름
+  label: string;
+  emptyMessage: string;
+  renderItems: (items: T[]) => ReactNode;
+}
+
+// 섹션 미리보기 3칸 (불러오는 중 · 없음 · 실패 처리 포함)
+function Preview<T>({ queryKey, queryFn, label, emptyMessage, renderItems }: PreviewProps<T>) {
+  const query = useQuery({ queryKey, queryFn });
+
+  // 다시 조회하다 실패해도 이미 받은 값이 있으면 그대로 보여줌
+  if (query.data) {
+    if (query.data.length === 0) return <p className={styles.message}>{emptyMessage}</p>;
+    return renderItems(query.data);
+  }
+  if (query.isError) {
+    return (
+      <div className={styles.message} role="alert">
+        <p>불러오지 못했어요.</p>
+        <button type="button" className={styles.retryButton} onClick={() => query.refetch()}>
+          다시 시도
+        </button>
+      </div>
+    );
+  }
+  return (
+    <SkeletonGroup label={`${label} 불러오는 중`} className={styles.thumbnails}>
+      {Array.from({ length: PREVIEW_COUNT }, (_, index) => (
+        <Skeleton key={index} radius={12} className={styles.skeletonImage} />
+      ))}
+    </SkeletonGroup>
+  );
+}
+
+function renderRequests(items: RequestItem[]) {
+  return (
+    <ul className={styles.thumbnails}>
+      {items.map(({ id, kindLabel, title, statusLabel }) => (
+        <li key={id} className={styles.requestTile}>
+          <span className={styles.requestKind}>{kindLabel}</span>
+          <p className={styles.requestTitle}>{title}</p>
+          <span className={styles.requestStatus}>{statusLabel}</span>
         </li>
       ))}
     </ul>
   );
+}
+
+function renderImages(items: ImageItem[]) {
+  return (
+    <ul className={styles.thumbnails}>
+      {items.map(({ id, imageUrl }) => (
+        // URL이 바뀌면(재조회) 실패 표시를 처음부터 다시
+        <PreviewImage key={`${id}-${imageUrl}`} imageUrl={imageUrl} />
+      ))}
+    </ul>
+  );
+}
+
+// TODO: 백엔드에 작성한 리뷰 목록 · 콘테스트 API가 생기면 미리보기와 화살표(/my/activity/reviews, /my/activity/votes) 연결
+function NotReady() {
+  return <p className={styles.message}>준비 중인 기능이에요.</p>;
 }
 
 export function MyActivityPage() {
@@ -80,27 +158,34 @@ export function MyActivityPage() {
 
       <section className={styles.section}>
         <SectionHeader title="내 의뢰 내역" to="/my/activity/requests" />
-        <ImageList items={SAMPLE_REQUESTS} variant="thumbnail" />
+        <Preview
+          queryKey={['members', 'me', 'requests', 'preview']}
+          queryFn={fetchRequestPreview}
+          label="내 의뢰 내역"
+          emptyMessage="의뢰 내역이 없어요."
+          renderItems={renderRequests}
+        />
       </section>
 
       <section className={styles.section}>
-        <SectionHeader title="작성한 리뷰" to="/my/activity/reviews" />
-        <p className={styles.reviewTarget}>
-          <span className={styles.star} aria-hidden="true" />
-          <span aria-label={`평점 ${SAMPLE_REVIEW.rating}`}>{SAMPLE_REVIEW.rating}</span>
-          {SAMPLE_REVIEW.photographerName}
-        </p>
-        <p className={styles.reviewContent}>{SAMPLE_REVIEW.content}</p>
+        <SectionHeader title="작성한 리뷰" />
+        <NotReady />
       </section>
 
       <section className={styles.section}>
         <SectionHeader title="찜한 전문가" to="/my/activity/liked" />
-        <ImageList items={SAMPLE_LIKED} variant="thumbnail" />
+        <Preview
+          queryKey={['members', 'me', 'favorites', 'preview']}
+          queryFn={fetchLikedPreview}
+          label="찜한 전문가"
+          emptyMessage="찜한 전문가가 없어요."
+          renderItems={renderImages}
+        />
       </section>
 
       <section className={styles.section}>
-        <SectionHeader title="콘테스트 투표 내역" to="/my/activity/votes" />
-        <ImageList items={SAMPLE_VOTES} variant="card" />
+        <SectionHeader title="콘테스트 투표 내역" />
+        <NotReady />
       </section>
     </main>
   );
