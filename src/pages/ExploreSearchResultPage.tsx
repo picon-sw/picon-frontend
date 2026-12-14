@@ -32,9 +32,10 @@ import searchStyles from './ExploreSearchPage.module.css';
 import styles from './ExploreSearchResultPage.module.css';
 
 // 첫 번째가 기본 정렬
-// TODO: 리뷰 많은순은 백엔드가 지원하면 다시 추가 (지금 sort=reviewCount를 보내면 400)
+// 리뷰 많은순은 서버가 지원하지 않음 (sort=reviewCount를 보내면 400)
 const SORT_OPTIONS: { value: ExpertSort; label: string }[] = [
   { value: 'rating', label: '평점 높은순' },
+  { value: 'latest', label: '최신순' },
 ];
 
 // 한 번에 불러오는 전문가 수 (서버 최댓값 100)
@@ -84,15 +85,26 @@ function toSearchCondition(
   };
 }
 
+type PriceCondition = Pick<SearchCondition, 'specialty' | 'minPrice' | 'maxPrice'>;
+
 // 카드 가격: 검색한 분야의 기본 가격, 분야를 안 골랐으면 가장 낮은 기본 가격
+// 가격 필터가 있으면 그 범위에 드는 분야 가격 중에서 고름 (서버는 분야 하나만 범위에 들어도 조회해서,
+// 전체 최저가를 보여주면 5~10만원 검색에 3만원이 보일 수 있음)
 function startingPrice(
   specialties: ExpertSummary['specialties'],
-  specialty?: ExploreSpecialty,
+  { specialty, minPrice, maxPrice }: PriceCondition,
 ): number | undefined {
   const prices = specialties
     .filter(({ name }) => !specialty || name === specialty)
     .map(({ basePrice }) => basePrice);
-  return prices.length > 0 ? Math.min(...prices) : undefined;
+  const inRange = prices.filter(
+    (price) =>
+      (minPrice === undefined || price >= minPrice) &&
+      (maxPrice === undefined || price <= maxPrice),
+  );
+  // 범위에 드는 가격이 없으면(서버와 조건이 어긋난 경우) 기존처럼 최저가
+  const candidates = inRange.length > 0 ? inRange : prices;
+  return candidates.length > 0 ? Math.min(...candidates) : undefined;
 }
 
 // 예: 촬영·편집 · 졸업사진 / 프로필사진 (사진 스타일이 없으면 분야만)
@@ -104,16 +116,16 @@ function formatSpecialty({ specialties, photoStyles }: ExpertSummary): string {
 
 interface ExpertCardProps {
   expert: ExpertSummary;
-  specialty?: ExploreSpecialty;
+  priceCondition: PriceCondition;
 }
 
-function ExpertCard({ expert, specialty }: ExpertCardProps) {
+function ExpertCard({ expert, priceCondition }: ExpertCardProps) {
   const { expertId, nickname, profileImage, representativeImage, rating, reviewCount, regions } =
     expert;
   // 대표 포트폴리오 사진 → 없으면 프로필 사진. 못 불러오면(URL 만료 등) 빈 칸
   const imageUrl = representativeImage ?? profileImage;
   const [imageFailed, setImageFailed] = useState(false);
-  const price = startingPrice(expert.specialties, specialty);
+  const price = startingPrice(expert.specialties, priceCondition);
   const specialtyText = formatSpecialty(expert);
   const region = regions[0] && shortenRegionName(regions[0].name);
 
@@ -245,11 +257,7 @@ function ExpertResults({ condition }: ExpertResultsProps) {
       {experts.length > 0 && (
         <ul className={styles.list}>
           {experts.map((expert) => (
-            <ExpertCard
-              key={expert.expertId}
-              expert={expert}
-              specialty={fixedCondition.specialty}
-            />
+            <ExpertCard key={expert.expertId} expert={expert} priceCondition={fixedCondition} />
           ))}
         </ul>
       )}
