@@ -8,8 +8,6 @@ export type UploadStatus = 'uploading' | 'done' | 'error';
 export interface EditPhoto {
   id: string;
   file: File;
-  // 미리보기용 브라우저 임시 주소 (업로드 주소 아님)
-  previewUrl: string;
   status: UploadStatus;
   // 0~1
   progress: number;
@@ -22,24 +20,28 @@ const isAllowed = (file: File) => ALLOWED_IMAGE_TYPES.includes(file.type);
 interface UseEditPhotosOptions {
   // 형식이 다르거나 용량, 장수를 넘어서 빠진 사진이 있을 때
   onReject: (message: string) => void;
+  // 전문가 선택에서 돌아왔을 때 이미 업로드가 끝난 사진
+  initialPhotos?: { file: File; key: string }[];
 }
 
 // 편집 요청서의 보정할 사진 (최대 30장). 고르면 바로 장별로 업로드
-export function useEditPhotos({ onReject }: UseEditPhotosOptions) {
-  const [photos, setPhotos] = useState<EditPhoto[]>([]);
-  const photosRef = useRef(photos);
+export function useEditPhotos({ onReject, initialPhotos }: UseEditPhotosOptions) {
+  const [photos, setPhotos] = useState<EditPhoto[]>(() =>
+    (initialPhotos ?? []).map(({ file, key }) => ({
+      id: crypto.randomUUID(),
+      file,
+      status: 'done',
+      progress: 1,
+      key,
+    })),
+  );
   const mountedRef = useRef(true);
 
-  useEffect(() => {
-    photosRef.current = photos;
-  }, [photos]);
-
-  // 화면을 나가면 미리보기 주소 정리, 끝나지 않은 업로드 결과는 무시
+  // 화면을 나가면 끝나지 않은 업로드 결과는 무시 (미리보기 주소는 EditPhotoPicker가 정리)
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      photosRef.current.forEach(({ previewUrl }) => URL.revokeObjectURL(previewUrl));
     };
   }, []);
 
@@ -94,7 +96,6 @@ export function useEditPhotos({ onReject }: UseEditPhotosOptions) {
     const added: EditPhoto[] = validFiles.slice(0, room).map((file) => ({
       id: crypto.randomUUID(),
       file,
-      previewUrl: URL.createObjectURL(file),
       status: 'uploading',
       progress: 0,
       key: null,
@@ -109,8 +110,6 @@ export function useEditPhotos({ onReject }: UseEditPhotosOptions) {
   };
 
   const removePhoto = (id: string) => {
-    const target = photos.find((photo) => photo.id === id);
-    if (target) URL.revokeObjectURL(target.previewUrl);
     setPhotos((prev) => prev.filter((photo) => photo.id !== id));
   };
 
