@@ -1,0 +1,181 @@
+/* 탐색 지역 필터 (시·군·구 다중 선택). 목록 모양은 의뢰 화면 촬영 지역 선택(RegionPickerSheet)과 맞춤 */
+.search {
+  width: 100%;
+  padding: 12px;
+  border: 0;
+  border-radius: 10px;
+  background-color: #f5f5f5;
+  font: inherit;
+  font-size: 13px;
+  color: #000;
+}
+
+/* 고른 지역 (검색 결과 화면의 적용된 조건 칩과 같은 모양) */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 6px 0 12px;
+  border: 1px solid #b8ddf2;
+  border-radius: 15px;
+  background-color: #eaf6fd;
+  font-size: 12px;
+  color: #363636;
+}
+
+/* 아이콘은 작아도 누르는 영역은 넉넉하게 */
+.chipRemove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.limit {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #e5484d;
+}
+
+.results {
+  margin-top: 12px;
+}
+
+.listHeader {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 11px;
+  color: #8f8f8f;
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1px solid #ebebeb;
+  border-radius: 12px;
+  background-color: #fff;
+  font: inherit;
+  text-align: left;
+  color: #000;
+  cursor: pointer;
+}
+
+.optionSelected {
+  border-color: #70b9df;
+  background-color: #f0f8fc;
+}
+
+.optionName {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* 오른쪽 끝에 맞춰 지역끼리 비교하기 쉽게 */
+.count {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #2f86b5;
+}
+
+.countZero {
+  color: #b5b5b5;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 0;
+  font-size: 12px;
+  color: #8f8f8f;
+}
+
+.retry {
+  padding: 4px 10px;
+  border: 1px solid #ebebeb;
+  border-radius: 100px;
+  background-color: #fff;
+  font: inherit;
+  font-size: 12px;
+  color: #000;
+  cursor: pointer;
+}
+
+/* 시트 아래 여백(BottomSheet .sheet padding-bottom)까지 덮어서 스크롤된 목록이 버튼 아래로 비치지 않게 함 */
+.footer {
+  position: sticky;
+  bottom: calc(-24px - env(safe-area-inset-bottom));
+  display: flex;
+  gap: 8px;
+  margin-top: 20px;
+  margin-bottom: calc(-24px - env(safe-area-inset-bottom));
+  padding-top: 12px;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  background-color: #fff;
+}
+
+/* 무관: 고른 지역 모두 해제 */
+.clear {
+  flex: 0 0 96px;
+  height: 48px;
+  border: 1px solid #d9d9d9;
+  border-radius: 15px;
+  background-color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: #777879;
+  cursor: pointer;
+}
+
+.clear:disabled {
+  color: #b9b9b9;
+  cursor: default;
+}
+
+/* 일반검색의 여러 개 선택 필터 완료 버튼과 같은 모양 */
+.done {
+  flex: 1;
+  height: 48px;
+  border: 0;
+  border-radius: 15px;
+  background-color: #70b9df;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  cursor: pointer;
+}

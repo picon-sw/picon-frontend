@@ -97,6 +97,8 @@ export interface ExpertSearchQuery {
   // 활동 지역의 시·도 · 시·군·구 이름에서 찾음 (예: 강남, 서울. '서울 강남'처럼 합친 말 · 강남역 같은 별칭은 못 찾음)
   keyword?: string;
   specialty?: ExploreSpecialty;
+  // 시·군·구 코드 (OR 조회, 최대 20개). 시·도 코드는 하위 지역으로 펼쳐 주지 않음
+  regionCodes?: number[];
   // 경계값 포함. 분야를 안 고르면 촬영·편집 중 한 분야의 기본 가격이 맞으면 조회됨
   minPrice?: number;
   maxPrice?: number;
@@ -108,12 +110,15 @@ export interface ExpertSearchQuery {
   page: number;
   // 서버 기본값 10, 최댓값 100
   size: number;
-  // TODO: 지역(regionCodes)은 시·군·구 코드만 받고 시·도로 펼쳐 주지 않음(최대 20개) → 시·도 필터와 맞지 않아 기획 확정 후 추가
 }
 
 // 검색어 · 필터 조건에 맞는 전문가 목록
 export async function fetchExperts(query: ExpertSearchQuery) {
-  const { data } = await client.get<ApiResponse<ExpertPage>>('/experts', { params: query });
+  const { data } = await client.get<ApiResponse<ExpertPage>>('/experts', {
+    params: query,
+    // 배열은 같은 키 반복으로 (regionCodes=1&regionCodes=2). 대괄호 표기(regionCodes[]=)는 서버가 400
+    paramsSerializer: { indexes: null },
+  });
   if (!data.result) throw new Error('전문가 목록 응답이 비어 있습니다.');
   return data.result;
 }
