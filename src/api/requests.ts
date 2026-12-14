@@ -189,7 +189,8 @@ export function editRequestBody(form: EditRequestForm, base: RequestCreateBase):
 }
 
 // 전문가 추천 · 요청서 등록 실패 안내
-export function getRequestSendError(error: unknown) {
+// direct: 작가 프로필에서 바로 의뢰 (작가를 다시 고르는 화면이 없음)
+export function getRequestSendError(error: unknown, { direct = false } = {}) {
   const response = isAxiosError<ApiResponse<never>>(error) ? error.response : undefined;
   const code = response?.data?.code;
   if (code === 'ONBOARDING_REQUIRED') return { onboardingRequired: true } as const;
@@ -197,7 +198,11 @@ export function getRequestSendError(error: unknown) {
     return { message: '사진이 아직 올라가지 않았어요. 요청서에서 사진을 다시 올려 주세요.' };
   }
   if (code === 'EXPERT_NOT_FOUND') {
-    return { message: '지금은 요청할 수 없는 작가가 있어요. 작가를 다시 골라 주세요.' };
+    return {
+      message: direct
+        ? '지금은 이 작가에게 요청할 수 없어요.'
+        : '지금은 요청할 수 없는 작가가 있어요. 작가를 다시 골라 주세요.',
+    };
   }
   if (response?.status === 400) {
     return { message: '요청서 내용을 확인해 주세요. 지난 날짜거나 이미 쓴 사진일 수 있어요.' };
@@ -378,11 +383,4 @@ export function readDoneState(state: unknown): RequestDoneState | null {
       isRecord(expert) && typeof expert.id === 'number' && typeof expert.name === 'string',
   );
   return { summary: state.summary, experts, kind: state.kind === 'edit' ? 'edit' : 'shoot' };
-}
-
-// TODO: API 나오면 이 함수 안만 client.post(`/requests/${requestId}/send`, { expertIds }) 등으로 교체
-// 지금은 임시 응답 (0.5초 뒤 항상 성공)
-export async function sendRequest(expertIds: number[]): Promise<void> {
-  void expertIds;
-  await new Promise((resolve) => setTimeout(resolve, 500));
 }

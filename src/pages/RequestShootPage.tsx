@@ -1,19 +1,21 @@
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import backIcon from '../assets/icons/request/arrow-left.svg';
 import calendarIcon from '../assets/icons/request/calendar-box.svg';
 import clockIcon from '../assets/icons/request/clock.svg';
 import mapIcon from '../assets/icons/request/map.svg';
-import { expertAvailableTimes, formatWon, getExpert, isExpertDateAvailable } from '../api/experts';
+import { formatWon } from '../api/experts';
 import { MOODS as MOOD_CODES } from '../api/members';
-import { findPhotoStyleNames } from '../api/photoStyles';
+import { findPhotoStyleId, findPhotoStyleNames } from '../api/photoStyles';
 import { formatLocation, type ShootLocation } from '../api/places';
 import {
+  createRequest,
   formatShootSchedule,
+  getRequestSendError,
   loadDraftPhotos,
   readShootFormDraft,
   saveDraftPhotos,
-  sendRequest,
+  shootRequestBody,
   type RequestDoneState,
   type RequestExpertsState,
   type ShootFormDraft,
@@ -21,7 +23,6 @@ import {
 import { AiFillBar } from '../components/AiFillBar';
 import { DatePickerSheet } from '../components/DatePickerSheet';
 import { DirectExpertBanner } from '../components/DirectExpertBanner';
-import { ExpertRegionSheet } from '../components/ExpertRegionSheet';
 import { MoodPhotoPicker } from '../components/MoodPhotoPicker';
 import { RegionPickerSheet } from '../components/RegionPickerSheet';
 import { TimePickerSheet } from '../components/TimePickerSheet';
@@ -38,6 +39,11 @@ import {
   type ShootKind,
 } from '../constants/requestOptions';
 import { useAiFill } from '../hooks/useAiFill';
+import {
+  formatDirectExpertSummary,
+  specialtyPrice,
+  useDirectExpert,
+} from '../hooks/useDirectExpert';
 import { useMoodPhotos } from '../hooks/useMoodPhotos';
 import { addDays, addMonths, formatMonthDay, startOfToday, toDateKey } from '../utils/date';
 import { withSubject } from '../utils/korean';
@@ -118,21 +124,17 @@ function PickField({ label, value, placeholder, icon, onClick }: PickFieldProps)
   );
 }
 
-// 바로 의뢰 작가의 최소 견적(기본 금액)보다 낮은 예산
-function budgetsBelow(minPrice: number): Budget[] {
-  if (minPrice > 100000) return ['5만 원 이하', '5~10만 원'];
-  if (minPrice > 50000) return ['5만 원 이하'];
-  return [];
-}
-
 export function RequestShootPage() {
   const navigate = useNavigate();
   const routerLocation = useLocation();
-  const [searchParams] = useSearchParams();
-  // 작가 프로필에서 바로 의뢰하면 그 작가 (날짜·시간·지역·예산을 작가 기준으로 제한)
-  const directExpert = searchParams.has('expert')
-    ? getExpert(Number(searchParams.get('expert')))
-    : null;
+  // 작가 프로필에서 바로 의뢰하면 그 작가 (날짜·시간·지역·예산은 일반 의뢰와 같이 고름)
+  const {
+    requested: directRequested,
+    expert: directExpert,
+    loading: directLoading,
+    error: directError,
+  } = useDirectExpert();
+  const directPrice = directExpert ? specialtyPrice(directExpert, 'SHOOTING') : null;
   const [sending, setSending] = useState(false);
   // 전문가 선택 등에서 돌아왔을 때 적어 둔 값 (처음 들어오면 null)
   const [initial] = useState(() => readShootFormDraft(routerLocation.state));
@@ -144,11 +146,7 @@ export function RequestShootPage() {
   const [location, setLocation] = useState<ShootLocation | null>(initial?.location ?? null);
   const [openSheet, setOpenSheet] = useState<'date' | 'time' | 'location' | null>(null);
   const [people, setPeople] = useState(initial?.people ?? 1);
-  const lowBudgets = directExpert ? budgetsBelow(directExpert.basePrice) : [];
-  const [budget, setBudget] = useState<Budget | null>(() => {
-    const saved = initial?.budget ?? null;
-    return saved && !lowBudgets.includes(saved) ? saved : null;
-  });
+  const [budget, setBudget] = useState<Budget | null>(initial?.budget ?? null);
   // 소분류가 생기기 전에 저장된 값이면 detail이 없을 수 있어 null로 채움
   const [kind, setKind] = useState<ShootKind | null>(() =>
     initial?.kind ? { ...initial.kind, detail: initial.kind.detail ?? null } : null,
@@ -252,6 +250,8 @@ export function RequestShootPage() {
   const subcategories = kind ? shootSubcategories(kind.category) : [];
   const details = kind ? shootDetails(kind) : [];
   const canSubmit =
+    // 바로 의뢰는 작가 정보를 불러와야 보낼 수 있음
+    (!directRequested || directExpert !== null) &&
     date !== null &&
     time !== null &&
     location !== null &&
@@ -261,7 +261,7 @@ export function RequestShootPage() {
     isShootKindDone(kind) &&
     moods.length > 0;
 
-  // 요청서는 전문가 선택 화면에서 작가를 고르고 보낼 때 저장 (바로 의뢰는 아직 임시 데이터)
+  // 요청서는 전문가 선택 화면에서 작가를 고르고 보낼 때 저장 (바로 의뢰는 여기서 바로 저장)
   const goToExperts = async () => {
     if (!canSubmit || sending || date === null || time === null || location === null) return;
     if (budget === null || !isShootKindDone(kind)) return;
@@ -295,12 +295,33 @@ export function RequestShootPage() {
       if (sending) return;
       setSending(true);
       try {
-        await sendRequest([directExpert.id]);
-        const { id, name, profileImageUrl } = directExpert;
-        const state: RequestDoneState = { summary, experts: [{ id, name, profileImageUrl }] };
+        const photoStyleId = await findPhotoStyleId(kind);
+        if (photoStyleId === null || !location.regionCode) {
+          setToast('요청서 정보를 확인할 수 없어요. 촬영 종류와 지역을 다시 골라 주세요.');
+          setSending(false);
+          return;
+        }
+        const base = {
+          title: summary.title,
+          requirement: note.trim() || undefined,
+          referenceImageKey: imageKey ?? undefined,
+          expertIds: [directExpert.expertId],
+        };
+        const form = { date, time, location, people, budget, kind, moods, note: note.trim() };
+        await createRequest(shootRequestBody(form, base, photoStyleId, location.regionCode));
+        const { expertId, nickname, profileImage } = directExpert;
+        const state: RequestDoneState = {
+          summary,
+          experts: [{ id: expertId, name: nickname, profileImageUrl: profileImage ?? undefined }],
+        };
         navigate('/requests/done', { replace: true, state });
-      } catch {
-        setToast('요청을 보내지 못했어요');
+      } catch (error) {
+        const result = getRequestSendError(error, { direct: true });
+        if ('onboardingRequired' in result) {
+          navigate('/onboarding/terms', { replace: true });
+          return;
+        }
+        setToast(result.message);
         setSending(false);
       }
       return;
@@ -327,13 +348,21 @@ export function RequestShootPage() {
       <div className={styles.content}>
         {directExpert && (
           <div className={styles.direct}>
-            <DirectExpertBanner expert={directExpert} />
+            <DirectExpertBanner
+              name={directExpert.nickname}
+              profileImageUrl={directExpert.profileImage}
+              text={formatDirectExpertSummary(directExpert, 'SHOOTING')}
+            />
           </div>
         )}
-        <p className={styles.intro}>
-          {directExpert
-            ? `${withSubject(directExpert.name)} 확인하고 견적을 보내 드려요.`
-            : '전문가를 골라 견적을 받아보세요.'}
+        <p className={styles.intro} role={directError ? 'alert' : undefined}>
+          {directError
+            ? '작가 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'
+            : directExpert
+              ? `${withSubject(directExpert.nickname)} 확인하고 견적을 보내 드려요.`
+              : directLoading
+                ? '작가 정보를 불러오는 중이에요.'
+                : '전문가를 골라 견적을 받아보세요.'}
         </p>
 
         <div className={styles.form}>
@@ -412,12 +441,11 @@ export function RequestShootPage() {
               label="예산"
               options={BUDGETS}
               selected={budget ? [budget] : []}
-              disabledOptions={lowBudgets}
               onToggle={setBudget}
             />
-            {directExpert && (
+            {directExpert && directPrice !== null && (
               <p className={styles.budgetNote}>
-                {directExpert.name}의 최소 견적은 {formatWon(directExpert.basePrice)}이에요
+                {directExpert.nickname}의 최소 견적은 {formatWon(directPrice)}이에요
               </p>
             )}
           </section>
@@ -504,12 +532,7 @@ export function RequestShootPage() {
           value={date}
           minDate={toDateKey(addDays(startOfToday(), DATE_MIN_DAYS))}
           maxDate={toDateKey(addMonths(startOfToday(), DATE_MAX_MONTHS))}
-          guide={
-            directExpert
-              ? `${withSubject(directExpert.name)} 촬영할 수 있는 날짜만 고를 수 있어요`
-              : '4일 후부터 한 달 안의 날짜를 고를 수 있어요'
-          }
-          isAvailable={directExpert ? (key) => isExpertDateAvailable(directExpert, key) : undefined}
+          guide="4일 후부터 한 달 안의 날짜를 고를 수 있어요"
           onSelect={changeDate}
           onClose={() => setOpenSheet(null)}
         />
@@ -519,12 +542,6 @@ export function RequestShootPage() {
         <TimePickerSheet
           date={date}
           value={time}
-          availableTimes={directExpert ? expertAvailableTimes(directExpert, date) : undefined}
-          guide={
-            directExpert
-              ? `${withSubject(directExpert.name)} 가능한 시간만 고를 수 있어요`
-              : undefined
-          }
           onSelect={(next) => {
             setTime(next);
             setTimeReset(false);
@@ -534,19 +551,7 @@ export function RequestShootPage() {
         />
       )}
 
-      {openSheet === 'location' && directExpert && (
-        <ExpertRegionSheet
-          expert={directExpert}
-          value={location}
-          onSelect={(next) => {
-            setLocation(next);
-            setOpenSheet(null);
-          }}
-          onClose={() => setOpenSheet(null)}
-        />
-      )}
-
-      {openSheet === 'location' && !directExpert && (
+      {openSheet === 'location' && (
         <RegionPickerSheet
           value={location}
           onSelect={(next) => {
@@ -582,7 +587,7 @@ export function RequestShootPage() {
             disabled={!canSubmit || sending}
             onClick={goToExperts}
           >
-            {directExpert ? `${directExpert.name}에게 요청 보내기` : '작가 고르러 가기'}
+            {directExpert ? `${directExpert.nickname}에게 요청 보내기` : '작가 고르러 가기'}
           </button>
         </div>
       </div>

@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import backIcon from '../assets/icons/request/arrow-left.svg';
 import cameraIcon from '../assets/icons/request/camera.svg';
 import imageIcon from '../assets/icons/request/image.svg';
 import radioOffIcon from '../assets/icons/request/radio-off.svg';
 import radioOnIcon from '../assets/icons/request/radio-on.svg';
-import { getExpert } from '../api/experts';
+import type { ExploreSpecialty } from '../api/explore';
 import { DirectExpertBanner } from '../components/DirectExpertBanner';
+import { formatDirectExpertSummary, hasSpecialty, useDirectExpert } from '../hooks/useDirectExpert';
 import { withTopic } from '../utils/korean';
 import styles from './RequestTypePage.module.css';
 
@@ -18,6 +19,8 @@ interface RequestTypeOption {
   title: string;
   description: string;
 }
+
+const SPECIALTY_OF: Record<RequestType, ExploreSpecialty> = { shoot: 'SHOOTING', edit: 'EDITING' };
 
 const REQUEST_TYPES: RequestTypeOption[] = [
   { value: 'shoot', title: '촬영', description: '작가가 찍고, 기본 보정된\n사진을 받아요' },
@@ -40,16 +43,17 @@ function TypeIcon({ type }: TypeIconProps) {
 export function RequestTypePage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [searchParams] = useSearchParams();
-  // 작가 프로필에서 바로 의뢰하면 그 작가 (편집을 받지 않는 작가면 편집은 고를 수 없음)
-  const directExpert = searchParams.has('expert')
-    ? getExpert(Number(searchParams.get('expert')))
-    : null;
+  // 작가 프로필에서 바로 의뢰하면 그 작가 (작가가 하지 않는 분야는 고를 수 없음)
+  const { requested, expert: directExpert, loading, error } = useDirectExpert();
   const isDisabled = (type: RequestType) =>
-    type === 'edit' && directExpert !== null && !directExpert.acceptsEdit;
-  const [selectedType, setSelectedType] = useState<RequestType | null>(
-    directExpert ? 'shoot' : null,
-  );
+    requested && (directExpert === null || !hasSpecialty(directExpert, SPECIALTY_OF[type]));
+  const [pickedType, setPickedType] = useState<RequestType | null>(null);
+  // 바로 의뢰에서 작가가 한 분야만 하면 그 분야를 미리 고름
+  const onlyType =
+    directExpert && REQUEST_TYPES.filter(({ value }) => !isDisabled(value)).length === 1
+      ? (REQUEST_TYPES.find(({ value }) => !isDisabled(value))?.value ?? null)
+      : null;
+  const selectedType = pickedType !== null && !isDisabled(pickedType) ? pickedType : onlyType;
 
   // 주소로 바로 들어온 경우(이전 화면 없음)는 의뢰 메인으로
   const goBack = () => {
@@ -61,7 +65,7 @@ export function RequestTypePage() {
   const goNext = () => {
     if (selectedType === null) return;
     const path = selectedType === 'edit' ? '/requests/new/edit' : '/requests/new/shoot';
-    navigate(directExpert ? `${path}?expert=${directExpert.id}` : path);
+    navigate(directExpert ? `${path}?expert=${directExpert.expertId}` : path);
   };
 
   return (
@@ -76,8 +80,19 @@ export function RequestTypePage() {
       <section className={styles.content}>
         {directExpert && (
           <div className={styles.direct}>
-            <DirectExpertBanner expert={directExpert} />
+            <DirectExpertBanner
+              name={directExpert.nickname}
+              profileImageUrl={directExpert.profileImage}
+              text={formatDirectExpertSummary(directExpert)}
+            />
           </div>
+        )}
+        {requested && (loading || error) && (
+          <p className={styles.directStatus} role={error ? 'alert' : 'status'}>
+            {error
+              ? '작가 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'
+              : '작가 정보를 불러오는 중이에요.'}
+          </p>
         )}
         <h2 className={styles.question}>어떤 작업이 필요하세요?</h2>
         <p className={styles.guide}>선택에 따라 요청서 항목이 달라져요</p>
@@ -102,14 +117,14 @@ export function RequestTypePage() {
                   value={value}
                   checked={selected}
                   disabled={disabled}
-                  onChange={() => setSelectedType(value)}
+                  onChange={() => setPickedType(value)}
                 />
                 <TypeIcon type={value} />
                 <span className={styles.text}>
                   <span className={styles.optionTitle}>{title}</span>
                   <span className={styles.optionDescription}>
                     {disabled && directExpert
-                      ? `${withTopic(directExpert.name)} 편집을 받지 않아요`
+                      ? `${withTopic(directExpert.nickname)} ${title}을 받지 않아요`
                       : description}
                   </span>
                 </span>
