@@ -6,8 +6,10 @@ import clockIcon from '../assets/icons/explore/clock.svg';
 import closeIcon from '../assets/icons/explore/close.svg';
 import searchIcon from '../assets/icons/explore/search.svg';
 import { BottomSheet } from '../components/BottomSheet';
+import { RegionMultiPickerSheet } from '../components/RegionMultiPickerSheet';
 import {
   EXPLORE_FILTERS,
+  exploreFilterLabel,
   readExploreFilters,
   toExploreSearchParams,
   type ExploreFilterKey,
@@ -91,8 +93,8 @@ export function ExploreSearchPage() {
       {/* 선택하면 버튼에 선택한 값이 표시됨 */}
       <div className={styles.filters}>
         {EXPLORE_FILTERS.map(({ key, label }) => {
-          const selected = filters[key] ?? [];
-          // 여러 개 선택 시 "서울 외 2"
+          const selected = (filters[key] ?? []).map((value) => exploreFilterLabel(key, value));
+          // 여러 개 선택 시 "서울 마포구 외 2"
           const summary =
             selected.length > 1 ? `${selected[0]} 외 ${selected.length - 1}` : selected[0];
           return (
@@ -111,7 +113,16 @@ export function ExploreSearchPage() {
         })}
       </div>
 
-      {openFilter && (
+      {/* 지역은 시·군·구 검색 후 여러 개 선택 */}
+      {openFilter?.key === 'region' && (
+        <RegionMultiPickerSheet
+          value={filters.region ?? []}
+          onChange={(values) => updateFilter('region', values)}
+          onClose={() => setOpenFilterKey(null)}
+        />
+      )}
+
+      {openFilter && openFilter.key !== 'region' && (
         <BottomSheet
           title={openFilter.multiple ? `${openFilter.label} (중복 선택 가능)` : openFilter.label}
           onClose={() => setOpenFilterKey(null)}

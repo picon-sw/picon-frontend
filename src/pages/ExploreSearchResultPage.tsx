@@ -19,6 +19,8 @@ import starIcon from '../assets/icons/explore/star.svg';
 import closeIcon from '../assets/icons/explore/close.svg';
 import {
   EXPLORE_FILTERS,
+  exploreFilterLabel,
+  parseRegionFilterValue,
   readExploreFilters,
   toExploreSearchParams,
   type ExploreFilterKey,
@@ -66,7 +68,6 @@ const CAREER_RANGES: Record<string, { minCareerYears?: number; maxCareerYears?: 
 type SearchCondition = Omit<ExpertSearchQuery, 'page' | 'size'>;
 
 // 검색어 + 화면 필터 → 서버 조회 조건 (값이 없는 조건은 빼고 보냄)
-// TODO: 지역은 서버가 시·군·구 코드만 받고 시·도로 펼쳐 주지 않아(최대 20개) 시·도 필터와 맞지 않음 → 기획 확정 후 연결
 function toSearchCondition(
   keyword: string,
   filters: ExploreFilters,
@@ -75,9 +76,14 @@ function toSearchCondition(
   const [field] = filters.field ?? [];
   const [price] = filters.price ?? [];
   const [career] = filters.career ?? [];
+  // 고른 시·군·구 코드 (서버에서 OR로 조회, 최대 20개)
+  const regionCodes = (filters.region ?? []).flatMap(
+    (value) => parseRegionFilterValue(value)?.regionCode ?? [],
+  );
   return {
     keyword: keyword.trim() || undefined,
     specialty: field ? SPECIALTY_BY_FIELD[field] : undefined,
+    regionCodes: regionCodes.length > 0 ? regionCodes : undefined,
     ...(price ? PRICE_RANGES[price] : {}),
     ...(career ? CAREER_RANGES[career] : {}),
     sort,
@@ -370,11 +376,11 @@ export function ExploreSearchResultPage() {
         <ul className={styles.filters} aria-label="적용된 필터">
           {appliedFilters.map(({ key, value }) => (
             <li key={`${key}-${value}`} className={styles.filter}>
-              {value}
+              {exploreFilterLabel(key, value)}
               <button
                 type="button"
                 className={styles.filterRemove}
-                aria-label={`${value} 조건 삭제`}
+                aria-label={`${exploreFilterLabel(key, value)} 조건 삭제`}
                 onClick={() => removeFilter(key, value)}
               >
                 <img src={closeIcon} alt="" />
