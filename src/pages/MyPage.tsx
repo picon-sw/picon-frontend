@@ -1,67 +1,77 @@
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { fetchMyPageSummary, MOODS, type MyPageSummary, type ServiceType } from '../api/members';
 import chevronRightSmallIcon from '../assets/icons/explore/chevron-right-small.svg';
 import chevronRightIcon from '../assets/icons/explore/chevron-right.svg';
 import handIcon from '../assets/icons/my/hand.svg';
 import settingIcon from '../assets/icons/my/setting.svg';
 import aiSparkleIcon from '../assets/icons/profile/ai-sparkle.svg';
-import { useMyProfile } from '../hooks/useMyProfile';
-import { useMyTaste } from '../hooks/useMyTaste';
+import { Skeleton, SkeletonGroup } from '../components/Skeleton';
 import styles from './MyPage.module.css';
-
-// 닉네임 · 소개 · 사진은 useMyProfile(프로필 수정 화면과 공유),
-// 관심 분야 · 태그는 useMyTaste(내 취향 설정 수정 화면과 공유)
-interface MyActivityCounts {
-  requestCount: number;
-  reviewCount: number;
-  likedCount: number;
-}
-
-// TODO: API 연동 시 교체 (임시 데이터 — Figma 예시)
-const SAMPLE_COUNTS: MyActivityCounts = {
-  requestCount: 6,
-  reviewCount: 4,
-  likedCount: 13,
-};
 
 const MENU_ITEMS = [
   { to: '/my/activity', label: '나의 활동', icon: handIcon },
   { to: '/my/settings', label: '설정 및 지원', icon: settingIcon },
 ];
 
-export function MyPage() {
-  const { requestCount, reviewCount, likedCount } = SAMPLE_COUNTS;
-  // 프로필 수정 화면에서 저장한 값
-  const {
-    profile: { nickname, introduction, profileImageUrl },
-  } = useMyProfile();
-  // 내 취향 설정 수정 화면에서 저장한 값
-  const {
-    taste: { field: interestField, tags: hashtags },
-  } = useMyTaste();
+// 앱 전체 표기에 맞춰 EDITING은 '편집' (백엔드 문서의 '보정'과 같은 뜻)
+const SERVICE_TYPE_LABEL: Record<ServiceType, string> = {
+  SHOOTING: '촬영',
+  EDITING: '편집',
+  SHOOTING_EDITING: '촬영 및 편집',
+};
 
+const MOOD_LABEL = new Map(MOODS.map(({ code, label }) => [code, label]));
+
+// 값이 없을 때 표시
+const EMPTY_NICKNAME = '이름 없음';
+const EMPTY_SERVICE_TYPE = '-';
+
+// TODO: 백엔드에 프로필 수정 · 내 취향 수정 API가 생기면 수정 화면(/my/profile/edit, /my/taste/edit)으로 이동
+const NOT_READY_MESSAGE = '준비 중인 기능이에요.';
+
+interface ProfileAvatarProps {
+  imageUrl: string | null;
+}
+
+// 사진이 없거나 못 불러오면(Pre-signed URL 만료 등) 회색 빈 칸
+function ProfileAvatar({ imageUrl }: ProfileAvatarProps) {
+  const [failed, setFailed] = useState(false);
+  return imageUrl && !failed ? (
+    <img className={styles.avatar} src={imageUrl} alt="" onError={() => setFailed(true)} />
+  ) : (
+    <span className={`${styles.avatar} ${styles.avatarEmpty}`} />
+  );
+}
+
+interface MySummaryProps {
+  summary: MyPageSummary;
+  onNotReady: () => void;
+}
+
+// 프로필 · 내 취향 · 활동 개수
+function MySummary({ summary, onNotReady }: MySummaryProps) {
+  const { nickname, profileImage, introduction, serviceType, moods } = summary;
+  const moodLabels = moods.flatMap((mood) => MOOD_LABEL.get(mood) ?? []);
   const stats = [
-    { label: '내 의뢰', count: requestCount },
-    { label: '작성한 리뷰', count: reviewCount },
-    { label: '찜한 전문가', count: likedCount },
+    { label: '내 의뢰', count: summary.requestCount },
+    { label: '작성한 리뷰', count: summary.reviewCount },
+    { label: '찜한 전문가', count: summary.favoriteCount },
   ];
 
   return (
-    <main className={styles.page}>
-      <h1 className={styles.title}>MY PAGE</h1>
-
+    <>
       <section className={styles.profile}>
-        {profileImageUrl ? (
-          <img className={styles.avatar} src={profileImageUrl} alt="" />
-        ) : (
-          <span className={`${styles.avatar} ${styles.avatarEmpty}`} />
-        )}
+        {/* 사진 URL이 바뀌면(재조회) 실패 표시를 처음부터 다시 */}
+        <ProfileAvatar key={profileImage} imageUrl={profileImage} />
         <div className={styles.info}>
-          <p className={styles.nickname}>{nickname}</p>
-          <p className={styles.introduction}>{introduction}</p>
-          <Link to="/my/profile/edit" className={styles.editProfile}>
+          <p className={styles.nickname}>{nickname?.trim() || EMPTY_NICKNAME}</p>
+          {introduction?.trim() && <p className={styles.introduction}>{introduction}</p>}
+          <button type="button" className={styles.editProfile} onClick={onNotReady}>
             프로필 정보 수정
             <img src={chevronRightSmallIcon} alt="" />
-          </Link>
+          </button>
         </div>
       </section>
 
@@ -70,24 +80,28 @@ export function MyPage() {
           <h2 id="taste-title" className={styles.tasteTitle}>
             <img src={aiSparkleIcon} alt="" />내 취향 설정
           </h2>
-          <Link to="/my/taste/edit" className={styles.tasteEdit}>
+          <button type="button" className={styles.tasteEdit} onClick={onNotReady}>
             수정
-          </Link>
+          </button>
         </div>
         <p className={styles.interest}>
           관심 분야
           <span className={styles.interestDivider} aria-hidden="true">
             |
           </span>
-          <strong>{interestField}</strong>
+          <strong>{serviceType ? SERVICE_TYPE_LABEL[serviceType] : EMPTY_SERVICE_TYPE}</strong>
         </p>
-        <ul className={styles.hashtags}>
-          {hashtags.map((tag) => (
-            <li key={tag} className={styles.hashtag}>
-              #{tag}
-            </li>
-          ))}
-        </ul>
+        {moodLabels.length > 0 ? (
+          <ul className={styles.hashtags}>
+            {moodLabels.map((label) => (
+              <li key={label} className={styles.hashtag}>
+                #{label}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className={styles.tasteEmpty}>아직 선택한 취향이 없어요</p>
+        )}
       </section>
 
       <dl className={styles.stats}>
@@ -98,6 +112,72 @@ export function MyPage() {
           </div>
         ))}
       </dl>
+    </>
+  );
+}
+
+// 불러오는 동안 프로필 · 취향 · 숫자 자리
+function MySummarySkeleton() {
+  return (
+    <SkeletonGroup label="내 정보를 불러오는 중">
+      <div className={styles.profile}>
+        <Skeleton width={93} height={93} radius={30} />
+        <div className={styles.info}>
+          <Skeleton width={96} height={26} />
+          <Skeleton width="80%" height={14} className={styles.skeletonLine} />
+        </div>
+      </div>
+      <Skeleton height={124} radius={15} className={styles.skeletonTaste} />
+      <Skeleton height={68} radius={15} className={styles.skeletonStats} />
+    </SkeletonGroup>
+  );
+}
+
+export function MyPage() {
+  // 들어올 때마다 다시 조회 (의뢰 · 리뷰 · 찜이 바뀐 뒤 돌아와도 최신 숫자)
+  // 401은 client에서 재발급 → 실패하면 로그인 화면으로 이동
+  const summaryQuery = useQuery({
+    queryKey: ['members', 'me'],
+    queryFn: fetchMyPageSummary,
+  });
+
+  // 안내 문구는 2초 뒤 사라짐
+  const [toast, setToast] = useState<string | null>(null);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const renderSummary = () => {
+    // 다시 조회하다 실패해도 이미 받은 값이 있으면 그대로 보여줌
+    if (summaryQuery.data) {
+      return (
+        <MySummary summary={summaryQuery.data} onNotReady={() => setToast(NOT_READY_MESSAGE)} />
+      );
+    }
+    if (summaryQuery.isError) {
+      return (
+        <div className={styles.status} role="alert">
+          <p>내 정보를 불러오지 못했어요.</p>
+          <button
+            type="button"
+            className={styles.retryButton}
+            onClick={() => summaryQuery.refetch()}
+          >
+            다시 시도
+          </button>
+        </div>
+      );
+    }
+    return <MySummarySkeleton />;
+  };
+
+  return (
+    <main className={styles.page}>
+      <h1 className={styles.title}>MY PAGE</h1>
+
+      {renderSummary()}
 
       <nav className={styles.menu} aria-label="마이페이지 메뉴">
         {MENU_ITEMS.map(({ to, label, icon }) => (
@@ -112,6 +192,12 @@ export function MyPage() {
           </Link>
         ))}
       </nav>
+
+      {toast && (
+        <p className={styles.toast} role="status">
+          {toast}
+        </p>
+      )}
     </main>
   );
 }

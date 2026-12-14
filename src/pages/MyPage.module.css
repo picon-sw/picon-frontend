@@ -215,3 +215,72 @@
   width: 22px;
   height: 22px;
 }
+
+/* 고른 취향이 없을 때 */
+.tasteEmpty {
+  margin: 10px 0 0;
+  font-size: 11px;
+  line-height: 30px;
+  color: #8f8f8f;
+}
+
+/* 불러오는 중 (프로필 · 취향 · 숫자 자리) */
+.skeletonLine {
+  display: block;
+  margin-top: 12px;
+}
+
+.skeletonTaste {
+  display: block;
+  margin-top: 11px;
+}
+
+.skeletonStats {
+  display: block;
+  margin-top: 18px;
+}
+
+/* 불러오지 못했을 때 */
+.status {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 48px 0 32px;
+  font-size: 13px;
+  color: #8f8f8f;
+  text-align: center;
+}
+
+.status p {
+  margin: 0;
+}
+
+.retryButton {
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid #d9d9d9;
+  border-radius: 15px;
+  background-color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #777879;
+  cursor: pointer;
+}
+
+/* 안내 문구 (준비 중인 기능). 하단바(72px) 위에 표시 */
+.toast {
+  position: fixed;
+  right: 20px;
+  bottom: calc(72px + 12px + env(safe-area-inset-bottom));
+  left: 20px;
+  z-index: 110;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background-color: rgba(0, 0, 0, 0.8);
+  font-size: 13px;
+  color: #fff;
+  text-align: center;
+}
