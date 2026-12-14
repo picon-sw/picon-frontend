@@ -43,3 +43,30 @@ export interface OnboardingRequest {
 export async function completeOnboarding(body: OnboardingRequest) {
   await client.put<ApiResponse<undefined>>('/members/me/onboarding', body);
 }
+
+// ---- 마이페이지 메인 ----
+
+export interface MyPageSummary {
+  // 미등록이면 null
+  nickname: string | null;
+  // Pre-signed URL (10분 유효). 저장해 두지 말고 화면에 바로 사용. 없으면 null
+  profileImage: string | null;
+  introduction: string | null;
+  // 관심 분야 (온보딩에서 저장). 없으면 null
+  serviceType: ServiceType | null;
+  // 선호 취향 (온보딩에서 저장). 없으면 빈 배열
+  moods: Mood[];
+  // 내 전체 의뢰 수 (진행 중 · 완료 · 취소 포함)
+  requestCount: number;
+  // 의뢰인으로서 작성한 리뷰 수
+  reviewCount: number;
+  // 찜 목록 tabCounts.all과 같은 값
+  favoriteCount: number;
+}
+
+// 마이페이지 메인 (프로필 · 취향 · 활동 개수를 한 번에)
+export async function fetchMyPageSummary() {
+  const { data } = await client.get<ApiResponse<MyPageSummary>>('/members/me');
+  if (!data.result) throw new Error('마이페이지 응답이 비어 있습니다.');
+  return data.result;
+}
