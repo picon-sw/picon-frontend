@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
-  fetchMyRequests,
+  fetchMyRequestPage,
   formatMyRequestMeta,
   getMyRequestDetailPath,
   MY_REQUEST_STATUS_LABEL,
@@ -10,6 +10,7 @@ import {
 } from '../api/myRequests';
 import calendarIcon from '../assets/icons/request/calendar.svg';
 import { Skeleton, SkeletonGroup } from '../components/Skeleton';
+import { Spinner } from '../components/Spinner';
 import { DEMO_REQUEST_BANNER_IMAGE } from '../constants/demoImages';
 import styles from './RequestPage.module.css';
 
@@ -18,7 +19,7 @@ const TABS: { value: MyRequestTab; label: string }[] = [
   { value: 'completed', label: '완료' },
 ];
 
-const EMPTY_REQUESTS: Record<MyRequestTab, MyRequest[]> = { ongoing: [], completed: [] };
+type ListStatus = 'loading' | 'done' | 'error';
 
 interface AvatarProps {
   imageUrl?: string;
@@ -119,29 +120,132 @@ function RequestCardSkeleton() {
   );
 }
 
-export function RequestPage() {
-  const navigate = useNavigate();
-  const [tab, setTab] = useState<MyRequestTab>('ongoing');
-  const [requests, setRequests] = useState(EMPTY_REQUESTS);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
+interface RequestListProps {
+  tab: MyRequestTab;
+  onCounts: (counts: Record<MyRequestTab, number>) => void;
+  onOpen: (path: string) => void;
+}
+
+// 탭 하나의 의뢰 목록. 10개씩 받고 목록 끝이 보이면 다음 페이지 (탭을 바꾸면 처음부터)
+function RequestList({ tab, onCounts, onOpen }: RequestListProps) {
+  const [requests, setRequests] = useState<MyRequest[]>([]);
+  // 불러올 페이지 (0부터). 바뀌면 그 페이지를 요청
+  const [page, setPage] = useState(0);
+  const [last, setLast] = useState(false);
+  const [status, setStatus] = useState<ListStatus>('loading');
+  // 다시 시도할 때 같은 페이지를 한 번 더 요청하기 위한 값
+  const [retryCount, setRetryCount] = useState(0);
+  const moreTriggerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let ignore = false;
-    fetchMyRequests()
+    fetchMyRequestPage(tab, page)
       .then((result) => {
-        if (!ignore) setRequests(result);
+        if (ignore) return;
+        // 페이지 사이에 새 의뢰가 생기면 앞 페이지 의뢰가 다시 올 수 있어 의뢰 ID로 중복 제거
+        setRequests((prev) => {
+          if (page === 0) return result.requests;
+          const ids = new Set(prev.map(({ id }) => id));
+          return [...prev, ...result.requests.filter(({ id }) => !ids.has(id))];
+        });
+        setLast(result.last);
+        setStatus('done');
+        onCounts(result.counts);
       })
       .catch(() => {
-        if (!ignore) setLoadError(true);
-      })
-      .finally(() => {
-        if (!ignore) setLoading(false);
+        // 401은 client에서 재발급 → 실패하면 로그인 화면으로 이동
+        if (!ignore) setStatus('error');
       });
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [tab, page, retryCount, onCounts]);
+
+  // 목록 끝이 화면에 보이면 다음 페이지 요청
+  useEffect(() => {
+    const trigger = moreTriggerRef.current;
+    if (!trigger || status !== 'done' || last) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setStatus('loading');
+        setPage((prev) => prev + 1);
+      }
+    });
+    observer.observe(trigger);
+    return () => observer.disconnect();
+  }, [status, last]);
+
+  const retry = () => {
+    setStatus('loading');
+    setRetryCount((prev) => prev + 1);
+  };
+
+  // 완료 탭: 완료된 의뢰 중 가장 최근 것을 강조
+  const latestCompleted = requests.find(({ status }) => status === 'completed');
+
+  return (
+    <>
+      {status === 'loading' && requests.length === 0 && (
+        <SkeletonGroup label="의뢰 목록을 불러오는 중" className={styles.list}>
+          {Array.from({ length: 2 }, (_, index) => (
+            <RequestCardSkeleton key={index} />
+          ))}
+        </SkeletonGroup>
+      )}
+
+      {requests.length > 0 && (
+        <ul className={styles.list}>
+          {requests.map((request) => (
+            <RequestCard
+              key={request.id}
+              request={request}
+              tab={tab}
+              // 진행 중: 제안이 도착한 의뢰 / 완료: 가장 최근 완료 의뢰
+              highlighted={
+                tab === 'ongoing' ? request.status === 'proposal' : request === latestCompleted
+              }
+              onOpen={onOpen}
+            />
+          ))}
+        </ul>
+      )}
+
+      {status === 'loading' && requests.length > 0 && (
+        <div className={styles.loadingMore}>
+          <Spinner size={24} label="다음 목록을 불러오는 중" />
+        </div>
+      )}
+
+      {status === 'error' && (
+        <div className={styles.loadError} role="alert">
+          <p>
+            {requests.length > 0
+              ? '다음 목록을 불러오지 못했어요.'
+              : '의뢰 목록을 불러오지 못했어요.'}
+          </p>
+          <button type="button" className={styles.retryButton} onClick={retry}>
+            다시 시도
+          </button>
+        </div>
+      )}
+
+      {status === 'done' && requests.length === 0 && (
+        <p className={styles.loadError}>
+          {tab === 'ongoing' ? '진행 중인 의뢰가 없어요.' : '완료된 의뢰가 없어요.'}
+        </p>
+      )}
+
+      {/* 화면에 보이면 다음 페이지를 불러오는 표시 지점 */}
+      {status === 'done' && !last && <div ref={moreTriggerRef} className={styles.moreTrigger} />}
+    </>
+  );
+}
+
+export function RequestPage() {
+  const navigate = useNavigate();
+  const [tab, setTab] = useState<MyRequestTab>('ongoing');
+  // 진행 중 · 완료 탭 숫자. 어느 탭 응답이든 둘 다 옴 (첫 응답 전에는 null)
+  const [counts, setCounts] = useState<Record<MyRequestTab, number> | null>(null);
 
   return (
     <main className={styles.page}>
@@ -177,41 +281,12 @@ export function RequestPage() {
             onClick={() => setTab(value)}
           >
             {/* 불러오는 동안은 0건으로 보이지 않게 숫자를 숨김 */}
-            {loading ? label : `${label} ${requests[value].length}`}
+            {counts ? `${label} ${counts[value]}` : label}
           </button>
         ))}
       </div>
 
-      {loading && (
-        <SkeletonGroup label="의뢰 목록을 불러오는 중" className={styles.list}>
-          {Array.from({ length: 2 }, (_, index) => (
-            <RequestCardSkeleton key={index} />
-          ))}
-        </SkeletonGroup>
-      )}
-
-      <ul className={styles.list}>
-        {requests[tab].map((request) => (
-          <RequestCard
-            key={request.id}
-            request={request}
-            tab={tab}
-            // 진행 중: 제안이 도착한 의뢰 / 완료: 완료된 의뢰 중 가장 최근 것을 강조
-            highlighted={
-              tab === 'ongoing'
-                ? request.status === 'proposal'
-                : request === requests.completed.find(({ status }) => status === 'completed')
-            }
-            onOpen={(path) => navigate(path)}
-          />
-        ))}
-      </ul>
-
-      {loadError && (
-        <p className={styles.loadError} role="alert">
-          의뢰 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.
-        </p>
-      )}
+      <RequestList key={tab} tab={tab} onCounts={setCounts} onOpen={(path) => navigate(path)} />
     </main>
   );
 }
