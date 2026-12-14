@@ -34,35 +34,18 @@
   color: #000;
 }
 
-.thumbnails,
-.cards {
+.thumbnails {
   display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 9px;
   margin: 12px 0 0;
   padding: 0;
   list-style: none;
 }
 
-.thumbnails {
-  grid-template-columns: repeat(3, 1fr);
-  gap: 9px;
-}
-
-.thumbnails .image {
-  aspect-ratio: 116 / 89;
-}
-
-.cards {
-  grid-template-columns: repeat(2, 1fr);
-  gap: 35px;
-  padding-right: 20px;
-}
-
-.cards .image {
-  aspect-ratio: 158 / 200;
-}
-
 .image {
   overflow: hidden;
+  aspect-ratio: 116 / 89;
   border-radius: 12px;
 }
 
@@ -76,43 +59,79 @@
   background-color: #f4f4f4;
 }
 
-.reviewTarget {
+/* 불러오는 중 (사진 자리) */
+.skeletonImage {
+  aspect-ratio: 116 / 89;
+}
+
+/* 없음 · 준비 중 · 불러오지 못함 안내 */
+.message {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 7px;
-  margin: 14px 0 0 4px;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 20px;
-  color: #000;
-}
-
-/* Figma 별 도형 (회색) */
-.star {
-  width: 15px;
-  height: 15px;
-  background-color: #d9d9d9;
-  clip-path: polygon(
-    50% 0%,
-    61% 35%,
-    98% 35%,
-    68% 57%,
-    79% 91%,
-    50% 70%,
-    21% 91%,
-    32% 57%,
-    2% 35%,
-    39% 35%
-  );
-}
-
-.reviewContent {
-  min-height: 74px;
-  margin: 9px 0 0;
-  padding: 14px;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 24px 0;
   border-radius: 12px;
-  background-color: #f4f4f4;
+  background-color: #f9f9f9;
   font-size: 12px;
   line-height: 15px;
-  color: #565656;
+  color: #8f8f8f;
+  text-align: center;
+}
+
+.message p {
+  margin: 0;
+}
+
+.retryButton {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid #d9d9d9;
+  border-radius: 15px;
+  background-color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #777879;
+  cursor: pointer;
+}
+
+/* 내 의뢰 칸: 사진 대신 종류 · 제목 · 상태 (사진 칸과 같은 크기) */
+.requestTile {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  aspect-ratio: 116 / 89;
+  padding: 10px;
+  border-radius: 12px;
+  background-color: #f4f4f4;
+}
+
+.requestKind {
+  font-size: 10px;
+  line-height: 12px;
+  color: #8f8f8f;
+}
+
+.requestTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 15px;
+  color: #333;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.requestStatus {
+  margin-top: auto;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 13px;
+  color: #70b9df;
 }
