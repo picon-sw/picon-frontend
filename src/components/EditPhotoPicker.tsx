@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ALLOWED_IMAGE_TYPES } from '../api/uploads';
 import closeIcon from '../assets/icons/explore/close.svg';
 import { MAX_EDIT_PHOTOS, type EditPhoto } from '../hooks/useEditPhotos';
@@ -9,6 +9,26 @@ interface EditPhotoPickerProps {
   onAdd: (files: File[]) => void;
   onRemove: (id: string) => void;
   onRetry: (id: string) => void;
+}
+
+interface EditPhotoPreviewProps {
+  file: File;
+  alt: string;
+}
+
+// 미리보기용 브라우저 임시 주소는 보이는 동안만 만들고 사라지면 정리
+function EditPhotoPreview({ file, alt }: EditPhotoPreviewProps) {
+  const imageRef = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    const image = imageRef.current;
+    if (!image) return;
+    const url = URL.createObjectURL(file);
+    image.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  return <img ref={imageRef} className={styles.photo} alt={alt} />;
 }
 
 // 접힌 상태에서 보이는 칸 수 (한 줄 4칸 × 2줄)
@@ -48,9 +68,9 @@ export function EditPhotoPicker({ photos, onAdd, onRemove, onRetry }: EditPhotoP
           </li>
         )}
 
-        {visible.map(({ id, previewUrl, status, progress }, index) => (
+        {visible.map(({ id, file, status, progress }, index) => (
           <li key={id} className={styles.cell}>
-            <img className={styles.photo} src={previewUrl} alt={`보정할 사진 ${index + 1}`} />
+            <EditPhotoPreview file={file} alt={`보정할 사진 ${index + 1}`} />
 
             {status === 'uploading' && (
               <div className={styles.overlay}>

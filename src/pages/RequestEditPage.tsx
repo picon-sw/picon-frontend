@@ -3,6 +3,10 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import {
   EDIT_INTENSITIES,
   EDIT_ITEMS,
+  loadDraftPhotos,
+  readEditFormDraft,
+  saveDraftPhotos,
+  type EditFormDraft,
   type EditIntensity,
   type EditItem,
   type RequestDoneState,
@@ -48,6 +52,14 @@ function Chip({ label, selected, role, onClick }: ChipProps) {
   );
 }
 
+// 적어 둔 보정할 사진 (파일과 업로드 key가 다 있을 때만. 새로고침해서 파일이 없으면 다시 올려야 함)
+function restoreEditPhotos(draft: EditFormDraft | null): { file: File; key: string }[] {
+  if (!draft) return [];
+  const files = loadDraftPhotos(draft.photoKey);
+  if (files.length === 0 || files.length !== draft.imageKeys.length) return [];
+  return files.map((file, index) => ({ file, key: draft.imageKeys[index] }));
+}
+
 // 촬영 후 편집 맡기기 주소: ?from=촬영 의뢰 id&photos=고른 사진 id 목록
 function readPhotoIds(value: string | null): number[] {
   return (value ?? '')
@@ -65,16 +77,18 @@ export function RequestEditPage() {
   const [source, setSource] = useState<ShootRequestDetail | null>(null);
   const [sending, setSending] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  // 전문가 선택에서 돌아왔을 때 적어 둔 값 (처음 들어오면 null)
+  const [initial] = useState(() => readEditFormDraft(location.state));
   const {
     photos: editPhotos,
     addPhotos: addEditPhotos,
     removePhoto: removeEditPhoto,
     retryPhoto,
-  } = useEditPhotos({ onReject: setToast });
+  } = useEditPhotos({ onReject: setToast, initialPhotos: restoreEditPhotos(initial) });
   // 보정 강도 1개와 보정 항목 1개 이상은 꼭 골라야 함 (작가 추천 · 요청서 등록에 필요)
-  const [strength, setStrength] = useState<EditIntensity | null>(null);
-  const [items, setItems] = useState<EditItem[]>([]);
-  const [note, setNote] = useState('');
+  const [strength, setStrength] = useState<EditIntensity | null>(initial?.intensity ?? null);
+  const [items, setItems] = useState<EditItem[]>(initial?.items ?? []);
+  const [note, setNote] = useState(initial?.note ?? '');
   const {
     photos,
     addPhotos,
@@ -82,6 +96,8 @@ export function RequestEditPage() {
     retryPhoto: retryMoodPhoto,
     imageKey,
   } = useMoodPhotos({
+    initialFile: loadDraftPhotos(initial?.moodPhotoKey)[0],
+    initialImageKey: initial?.referenceImageKey,
     onReject: setToast,
   });
 
@@ -208,13 +224,25 @@ export function RequestEditPage() {
   // 요청서는 전문가 선택 화면에서 작가를 고르고 보낼 때 저장
   const goToExperts = () => {
     if (!canSubmit || strength === null) return;
+    const imageKeys = editPhotos.flatMap(({ key }) => (key ? [key] : []));
+    // 뒤로 와서 다시 고칠 수 있게 지금 화면 기록에 적어 둔 값 저장
+    const editDraft: EditFormDraft = {
+      intensity: strength,
+      items,
+      note,
+      photoKey: saveDraftPhotos(editPhotos.map(({ file }) => file)),
+      imageKeys,
+      moodPhotoKey: saveDraftPhotos(photos.map(({ file }) => file)),
+      referenceImageKey: imageKey ?? undefined,
+    };
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: { editDraft } });
     const state: RequestExpertsState = {
       summary: summaryOf(editPhotos.length),
       kind: 'edit',
       editForm: {
         intensity: strength,
         items: orderedItems.map(({ code }) => code),
-        imageKeys: editPhotos.flatMap(({ key }) => (key ? [key] : [])),
+        imageKeys,
         note: note.trim(),
       },
       referenceImageKey: imageKey ?? undefined,

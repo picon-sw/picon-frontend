@@ -267,6 +267,28 @@ export function readShootFormDraft(state: unknown): ShootFormDraft | null {
   return isRecord(draft.location) ? (draft as unknown as ShootFormDraft) : null;
 }
 
+// 편집 요청서 화면에 다시 돌아왔을 때 채울 값 (history state에 저장)
+// 사진 파일은 메모리(saveDraftPhotos)에 두고 key만 저장. 새로고침하면 사진은 다시 올려야 함
+export interface EditFormDraft {
+  intensity: EditIntensity | null;
+  items: EditItem[];
+  note: string;
+  // 보정할 사진 파일 묶음 key와 업로드가 끝난 파일 key (같은 순서)
+  photoKey?: string;
+  imageKeys: string[];
+  // 참고 사진 파일 묶음 key와 업로드가 끝난 파일 key
+  moodPhotoKey?: string;
+  referenceImageKey?: string;
+}
+
+export function readEditFormDraft(state: unknown): EditFormDraft | null {
+  if (!isRecord(state) || !isRecord(state.editDraft)) return null;
+  const draft = state.editDraft;
+  return Array.isArray(draft.items) && Array.isArray(draft.imageKeys)
+    ? (draft as unknown as EditFormDraft)
+    : null;
+}
+
 // 편집 요청서에 적은 값 (전문가 추천 조건, 요청서 등록에 사용)
 export interface EditRequestForm {
   intensity: EditIntensity;
