@@ -6,6 +6,7 @@ import clockIcon from '../assets/icons/request/clock.svg';
 import mapIcon from '../assets/icons/request/map.svg';
 import { expertAvailableTimes, formatWon, getExpert, isExpertDateAvailable } from '../api/experts';
 import { MOODS as MOOD_CODES } from '../api/members';
+import { findPhotoStyleNames } from '../api/photoStyles';
 import { formatLocation, type ShootLocation } from '../api/places';
 import {
   formatShootSchedule,
@@ -25,6 +26,7 @@ import { MoodPhotoPicker } from '../components/MoodPhotoPicker';
 import { RegionPickerSheet } from '../components/RegionPickerSheet';
 import { TimePickerSheet } from '../components/TimePickerSheet';
 import {
+  applyAiShootKind,
   BUDGETS,
   MAX_MOODS,
   MOODS,
@@ -167,8 +169,13 @@ export function RequestShootPage() {
   } = useAiFill({
     imageKey,
     serviceType: 'SHOOTING',
-    onFilled: ({ moods: codes, requestText }) => {
-      // 촬영 종류 UI는 백엔드 스타일 ID와 연결된 데이터가 없어 현재 선택을 유지한다.
+    onFilled: async ({ moods: codes, requestText, ...categoryIds }) => {
+      // 촬영 종류: AI가 준 분류 ID → 이름. 목록을 못 받으면 촬영 종류만 건너뜀
+      const kindNames = await findPhotoStyleNames(categoryIds).catch(() => null);
+      const nextKind = kindNames ? applyAiShootKind(kind, kindNames) : kind;
+      const kindChanged = nextKind !== kind;
+      if (kindChanged) setKind(nextKind);
+
       const labels = [...new Set(codes)]
         .map((code) => MOOD_CODES.find((mood) => mood.code === code)?.label)
         .filter((label): label is string => label !== undefined && MOODS.includes(label))
@@ -176,14 +183,14 @@ export function RequestShootPage() {
       if (labels.length > 0) setMoods(labels);
 
       const text = requestText.trim();
-      if (!text) return labels.length > 0;
+      if (!text) return labels.length > 0 || kindChanged;
       const next = note.trim() ? `${note}\n${text}` : text;
       if (next.length > NOTE_MAX_LENGTH) {
         setToast(`${NOTE_MAX_LENGTH}자를 넘는 부분은 잘렸어요`);
       }
       const limitedNote = next.slice(0, NOTE_MAX_LENGTH);
       setNote(limitedNote);
-      return limitedNote !== note || labels.length > 0;
+      return limitedNote !== note || labels.length > 0 || kindChanged;
     },
   });
 
@@ -249,7 +256,8 @@ export function RequestShootPage() {
     time !== null &&
     location !== null &&
     budget !== null &&
-    imageKey !== null &&
+    // 참고 사진은 선택. 다만 올리는 중이거나 실패한 사진이 있으면 끝날 때까지(또는 지울 때까지) 기다림
+    (photos.length === 0 || imageKey !== null) &&
     isShootKindDone(kind) &&
     moods.length > 0;
 
@@ -420,6 +428,7 @@ export function RequestShootPage() {
             onRemove={removePhoto}
             onRetry={retryPhoto}
             disabled={sending}
+            optional
           />
 
           <section className={styles.card}>
@@ -561,7 +570,7 @@ export function RequestShootPage() {
               status={aiStatus}
               errorMessage={aiError}
               disabled={sending}
-              idleMessage="분위기와 요청 사항을 채워드릴게요"
+              idleMessage="촬영 종류, 분위기와 요청 사항을 채워드릴게요"
               onFill={fill}
             />
           </div>

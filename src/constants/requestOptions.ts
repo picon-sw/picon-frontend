@@ -60,6 +60,25 @@ export function isShootKindDone(kind: ShootKind | null): kind is ShootKind {
   return shootDetails(kind).includes(kind.detail);
 }
 
+// AI가 고른 촬영 종류(이름, 대분류부터)를 지금 선택에 반영
+// 같은 단계는 사용자가 고른 값 유지, 달라지는 단계부터 AI 값으로 바꾸고 그 아래는 비움
+// AI가 null인 단계부터는 사용자가 고른 값 유지. 화면에 없는 이름이면 지금 선택 그대로
+export function applyAiShootKind(current: ShootKind | null, names: string[]): ShootKind | null {
+  const [category, subcategory = null, detail = null] = names;
+  if (!SHOOT_CATEGORY_NAMES.includes(category as ShootCategory)) return current;
+  const next: ShootKind = { category: category as ShootCategory, subcategory, detail };
+  if (subcategory !== null && !shootSubcategories(next.category).includes(subcategory)) {
+    return current;
+  }
+  if (detail !== null && !shootDetails(next).includes(detail)) return current;
+
+  if (current?.category !== next.category) return next;
+  if (subcategory === null) return current;
+  if (current.subcategory !== subcategory) return next;
+  if (detail === null) return current;
+  return { ...current, detail };
+}
+
 export const MOODS = ['밝음', '자연스러움', '차분함', '세련됨', '몽환적', '개성적', '극적 표현'];
 export const MAX_MOODS = 3;
 

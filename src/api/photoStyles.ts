@@ -41,3 +41,36 @@ export async function findPhotoStyleId({
   const leaf = middle ? childOf(middle.photoStyleId, detail) : undefined;
   return leaf?.photoStyleId ?? null;
 }
+
+// AI 초안의 분류 ID (대분류 · 중분류 · 소분류). 분석이 불확실한 단계는 null
+export interface DraftCategoryIds {
+  categoryGroupId: number | null;
+  categoryTypeId: number | null;
+  categoryId: number | null;
+}
+
+// 분류 ID → 이름 (대분류부터). 가장 아래 ID에서 위로 따라 올라가고,
+// 함께 온 위 단계 ID와 어긋나거나 목록에 없는 ID면 null
+export async function findPhotoStyleNames({
+  categoryGroupId,
+  categoryTypeId,
+  categoryId,
+}: DraftCategoryIds): Promise<string[] | null> {
+  const ids = [categoryGroupId, categoryTypeId, categoryId];
+  const depth = ids.findLastIndex((id) => id !== null) + 1;
+  if (depth === 0) return null;
+
+  const styles = await fetchPhotoStyles();
+  const byId = new Map(styles.map((style) => [style.photoStyleId, style]));
+  const chain: PhotoStyle[] = [];
+  let current = byId.get(ids[depth - 1] as number);
+  while (current) {
+    chain.unshift(current);
+    current = current.upperPhotoStyleId === null ? undefined : byId.get(current.upperPhotoStyleId);
+  }
+  if (chain.length !== depth || chain[0].upperPhotoStyleId !== null) return null;
+  const matches = chain.every(
+    (style, level) => ids[level] === null || ids[level] === style.photoStyleId,
+  );
+  return matches ? chain.map((style) => style.name) : null;
+}

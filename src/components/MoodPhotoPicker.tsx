@@ -11,6 +11,8 @@ interface MoodPhotoPickerProps {
   onRemove: (id: string) => void;
   onRetry: (id: string) => void;
   disabled?: boolean;
+  // 선택 항목이면 제목 옆에 (선택) 표시
+  optional?: boolean;
 }
 
 function MoodPhotoPreview({ file, alt }: { file: File; alt: string }) {
@@ -34,13 +36,16 @@ export function MoodPhotoPicker({
   onRemove,
   onRetry,
   disabled,
+  optional,
 }: MoodPhotoPickerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
     <section className={styles.card}>
       <div className={styles.top}>
-        <h2 className={styles.title}>참고 사진</h2>
+        <h2 className={styles.title}>
+          참고 사진{optional && <span className={styles.optional}> (선택)</span>}
+        </h2>
         <span className={styles.limit}>사진 {MAX_MOOD_PHOTOS}장</span>
       </div>
 
