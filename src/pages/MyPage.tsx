@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { fetchMyPageSummary, MOODS, type MyPageSummary, type ServiceType } from '../api/members';
+import { fetchMyPageSummary, MOODS, SERVICE_TYPE_LABEL, type MyPageSummary } from '../api/members';
 import chevronRightSmallIcon from '../assets/icons/explore/chevron-right-small.svg';
 import chevronRightIcon from '../assets/icons/explore/chevron-right.svg';
 import handIcon from '../assets/icons/my/hand.svg';
@@ -15,20 +15,13 @@ const MENU_ITEMS = [
   { to: '/my/settings', label: '설정 및 지원', icon: settingIcon },
 ];
 
-// 앱 전체 표기에 맞춰 EDITING은 '편집' (백엔드 문서의 '보정'과 같은 뜻)
-const SERVICE_TYPE_LABEL: Record<ServiceType, string> = {
-  SHOOTING: '촬영',
-  EDITING: '편집',
-  SHOOTING_EDITING: '촬영 및 편집',
-};
-
 const MOOD_LABEL = new Map(MOODS.map(({ code, label }) => [code, label]));
 
 // 값이 없을 때 표시
 const EMPTY_NICKNAME = '이름 없음';
 const EMPTY_SERVICE_TYPE = '-';
 
-// TODO: 백엔드에 프로필 수정 · 내 취향 수정 API가 생기면 수정 화면(/my/profile/edit, /my/taste/edit)으로 이동
+// TODO: 백엔드에 프로필 수정 API가 생기면 수정 화면(/my/profile/edit)으로 이동
 const NOT_READY_MESSAGE = '준비 중인 기능이에요.';
 
 interface ProfileAvatarProps {
@@ -80,9 +73,9 @@ function MySummary({ summary, onNotReady }: MySummaryProps) {
           <h2 id="taste-title" className={styles.tasteTitle}>
             <img src={aiSparkleIcon} alt="" />내 취향 설정
           </h2>
-          <button type="button" className={styles.tasteEdit} onClick={onNotReady}>
+          <Link to="/my/taste/edit" className={styles.tasteEdit}>
             수정
-          </button>
+          </Link>
         </div>
         <p className={styles.interest}>
           관심 분야
