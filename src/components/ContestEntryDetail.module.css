@@ -1,9 +1,11 @@
 .page {
-  padding: 21px 16px 24px;
+  --page-padding-left: 16px;
+  --page-padding-right: 16px;
+  padding: 0 16px 24px;
 }
 
 .photo {
-  margin-top: 33px;
+  margin-top: 18px;
 }
 
 .meta {
@@ -17,13 +19,13 @@
   font-size: 11px;
   font-weight: 800;
   line-height: 13px;
-  color: #70b9df;
+  color: #2f7fae;
 }
 
 .votes {
   font-size: 10px;
   line-height: 12px;
-  color: #70b9df;
+  color: #2f7fae;
 }
 
 .titleRow {
@@ -31,15 +33,17 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 12px;
+  margin-top: 10px;
 }
 
 .title {
+  min-width: 0;
   margin: 0;
   font-size: 20px;
   font-weight: 500;
   line-height: 24px;
   color: #0b0b0b;
+  overflow-wrap: anywhere;
 }
 
 .author {
@@ -49,7 +53,7 @@
   margin-top: 12px;
 }
 
-/* TODO: 콘테스트 API 연동 시 작가 프로필 사진 */
+/* TODO: 상세 API 연동 시 작가 프로필 사진 */
 .avatar {
   flex-shrink: 0;
   width: 37px;
@@ -74,19 +78,35 @@
   font-size: 11px;
   font-weight: 800;
   line-height: 13px;
-  color: #70b9df;
+  color: #2f7fae;
   cursor: pointer;
 }
 
 .description {
   margin: 12px 0 0;
-  padding-bottom: 8px;
-  border-bottom: 1px solid #d9d9d9;
   font-size: 11px;
   font-weight: 300;
-  line-height: 13px;
+  line-height: 14px;
   color: #0b0b0b;
   white-space: pre-line;
+}
+
+/* 투표 종료 · 투표 예정 안내 */
+.notice {
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #eaf4fb;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 15px;
+  color: #2f7fae;
+}
+
+.divider {
+  margin: 10px 0 0;
+  border: 0;
+  border-top: 1px solid #d9d9d9;
 }
 
 .others {

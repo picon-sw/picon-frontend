@@ -14,6 +14,7 @@
 }
 
 .slide {
+  position: relative;
   flex: 0 0 100%;
   aspect-ratio: 368 / 491;
   background: #ebebeb;
@@ -25,6 +26,52 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* 편집 부문 '보정 전' · '보정 후' */
+.badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 13px;
+  color: #fff;
+}
+
+/* 사진을 불러오지 못했을 때 */
+.fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  background: #f2f2f2;
+}
+
+.fallback p {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 17px;
+  color: #8f8f8f;
+}
+
+.retryButton {
+  padding: 8px 16px;
+  border: 1px solid #b8ddf2;
+  border-radius: 999px;
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 15px;
+  color: #2f7fae;
+  cursor: pointer;
 }
 
 /* 1/2 */
