@@ -12,6 +12,7 @@ import {
   type ExpertReviewSort,
 } from '../api/explore';
 import { addFavorite, removeFavorite } from '../api/favorites';
+import { formatReviewDate } from '../api/myReviews';
 import { shortenRegionName } from '../api/places';
 import backIcon from '../assets/icons/request/arrow-left.svg';
 import starIcon from '../assets/icons/explore/star.svg';
@@ -42,23 +43,6 @@ const REVIEW_PAGE_SIZE = 20;
 
 // 닉네임이 없는 회원 · 탈퇴한 회원 (서버가 둘을 구분하지 않음)
 const UNKNOWN_REVIEWER = '알 수 없음';
-
-const SEOUL_DATE_FORMAT = new Intl.DateTimeFormat('ko-KR', {
-  timeZone: 'Asia/Seoul',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
-
-// 서버 시각(UTC) → 한국 날짜 (예: 2026-11-26T15:30:00Z → 2026.11.27). 잘못된 값이면 빈 문자열
-function formatReviewDate(createdAt: string): string {
-  const date = new Date(createdAt);
-  if (Number.isNaN(date.getTime())) return '';
-  const parts = SEOUL_DATE_FORMAT.formatToParts(date);
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((item) => item.type === type)?.value ?? '';
-  return `${part('year')}.${part('month')}.${part('day')}`;
-}
 
 // 없거나 공백뿐이면 null (그 줄을 숨김)
 function textOrNull(value: string | null): string | null {

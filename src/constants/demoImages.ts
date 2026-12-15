@@ -140,9 +140,6 @@ export const DEMO_DELIVERED_PHOTOS = [
   search5,
 ];
 
-// 나의 활동 상세 화면 (작성한 리뷰 사진)
-export const DEMO_MY_REVIEW_PHOTOS = [portfolio2, portfolio3, search6, home3, search2];
-
 // 콘테스트 화면 (메인 배너 · 출품작 · 지난달 수상작)
 // TODO: 주제(가을의 미학 · 초록의 숲)에 맞는 사진으로 교체 예정. 지금은 기존 사진을 임시로 씀
 export const DEMO_CONTEST_BANNER_IMAGE = contest1;

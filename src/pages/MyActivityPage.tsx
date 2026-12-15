@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { fetchMyContestVotePage, MY_CONTEST_VOTES_QUERY_KEY } from '../api/contests';
 import { fetchMyFavorites } from '../api/favorites';
 import { fetchMyRequests, MY_REQUEST_STATUS_LABEL } from '../api/myRequests';
+import { fetchMyReviews, REVIEW_SERVICE_LABEL, reviewExpertName } from '../api/myReviews';
 import chevronRightIcon from '../assets/icons/explore/chevron-right.svg';
 import { PageHeader } from '../components/PageHeader';
 import { Skeleton, SkeletonGroup } from '../components/Skeleton';
@@ -18,7 +19,8 @@ interface ImageItem {
   imageUrl: string | null;
 }
 
-interface RequestItem {
+// 사진이 없는 섹션의 글자 칸 (위: 종류, 가운데: 제목, 아래: 파란 글씨)
+interface TextItem {
   id: number;
   kindLabel: string;
   title: string;
@@ -28,13 +30,24 @@ interface RequestItem {
 // 내 의뢰: 진행 중 → 완료 순으로 앞에서 3개
 // 의뢰 목록 API에 사진이 없어 사진 대신 제목 · 상태를 보여줌
 // TODO: 의뢰 대표 사진이 생기면 사진 칸으로 교체 검토
-async function fetchRequestPreview(): Promise<RequestItem[]> {
+async function fetchRequestPreview(): Promise<TextItem[]> {
   const { ongoing, completed } = await fetchMyRequests();
   return [...ongoing, ...completed].slice(0, PREVIEW_COUNT).map((request) => ({
     id: request.id,
     kindLabel: request.kind === 'edit' ? '편집' : '촬영',
     title: request.title,
     statusLabel: MY_REQUEST_STATUS_LABEL[request.status],
+  }));
+}
+
+// 작성한 리뷰: 최근 3개 (리뷰에 사진이 없어 의뢰처럼 글자 칸)
+async function fetchReviewPreview(): Promise<TextItem[]> {
+  const { content } = await fetchMyReviews(0, PREVIEW_COUNT);
+  return content.map((review) => ({
+    id: review.reviewId,
+    kindLabel: `${REVIEW_SERVICE_LABEL[review.serviceType] ?? ''} · ★${review.rating}`,
+    title: review.reviewContent?.trim() ?? '',
+    statusLabel: reviewExpertName(review),
   }));
 }
 
@@ -128,7 +141,7 @@ function Preview<T>({ queryKey, queryFn, label, emptyMessage, renderItems }: Pre
   );
 }
 
-function renderRequests(items: RequestItem[]) {
+function renderTextTiles(items: TextItem[]) {
   return (
     <ul className={styles.thumbnails}>
       {items.map(({ id, kindLabel, title, statusLabel }) => (
@@ -153,11 +166,6 @@ function renderImages(items: ImageItem[]) {
   );
 }
 
-// TODO: 작성한 리뷰 목록 연결 시 미리보기와 화살표(/my/activity/reviews) 연결
-function NotReady() {
-  return <p className={styles.message}>준비 중인 기능이에요.</p>;
-}
-
 export function MyActivityPage() {
   return (
     <main className={styles.page}>
@@ -170,13 +178,19 @@ export function MyActivityPage() {
           queryFn={fetchRequestPreview}
           label="내 의뢰 내역"
           emptyMessage="의뢰 내역이 없어요."
-          renderItems={renderRequests}
+          renderItems={renderTextTiles}
         />
       </section>
 
       <section className={styles.section}>
-        <SectionHeader title="작성한 리뷰" />
-        <NotReady />
+        <SectionHeader title="작성한 리뷰" to="/my/activity/reviews" />
+        <Preview
+          queryKey={['members', 'me', 'reviews', 'preview']}
+          queryFn={fetchReviewPreview}
+          label="작성한 리뷰"
+          emptyMessage="작성한 리뷰가 없어요."
+          renderItems={renderTextTiles}
+        />
       </section>
 
       <section className={styles.section}>
