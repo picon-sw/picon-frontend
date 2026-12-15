@@ -36,6 +36,7 @@ const STATUS_TONE: Record<MyRequestStatus, 'action' | 'progress' | 'done'> = {
   closed: 'done',
   expertCanceled: 'done',
   canceled: 'done',
+  unknown: 'progress',
 };
 
 // 카드 아래 버튼 문구
@@ -64,6 +65,7 @@ function actionLabel({ kind, status }: MyRequest): string {
 function summaryLine({ status, photographers, headline, proposalCount }: MyRequest): string {
   if (status === 'proposal') return `받은 제안 ${proposalCount}건`;
   if (status === 'waiting') return '제안을 기다리는 중이에요';
+  if (status === 'unknown') return '의뢰 상태를 확인하고 있어요';
   return photographers[0]?.name ?? headline ?? '';
 }
 

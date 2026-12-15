@@ -17,7 +17,8 @@ export type MyRequestStatus =
   | 'completed' // 완료
   | 'closed' // 제안 마감(미선택)
   | 'expertCanceled' // 작가 취소
-  | 'canceled'; // 의뢰 취소
+  | 'canceled' // 의뢰 취소
+  | 'unknown'; // 상태 확인 중 (서버가 예약 정보로 상태를 정하지 못함. 진행 중 탭)
 
 export const MY_REQUEST_STATUS_LABEL: Record<MyRequestStatus, string> = {
   waiting: '제안 대기',
@@ -31,6 +32,7 @@ export const MY_REQUEST_STATUS_LABEL: Record<MyRequestStatus, string> = {
   closed: '제안 마감(미선택)',
   expertCanceled: '작가 취소',
   canceled: '의뢰 취소',
+  unknown: '상태 확인 중',
 };
 
 export interface RequestPhotographer {
@@ -73,6 +75,7 @@ export function formatMyRequestMeta(request: MyRequest): string {
 // 의뢰 카드를 눌렀을 때 갈 상세 화면 (의뢰 메인 · 마이페이지 내 의뢰 내역 공통)
 // TODO: 의뢰 상세·제안 목록 API가 나오면 상태별 상세 화면 연결
 // 지금 상세 화면은 임시 데이터라 실제 의뢰 id로 열면 다른 의뢰가 보여서 연결하지 않음
+// 상태 확인 중(unknown)은 상세 · 취소 · 수정 등을 열지 않음 (백엔드 권장)
 export function getMyRequestDetailPath(request: MyRequest): string | null {
   void request;
   return null;
@@ -122,9 +125,11 @@ interface MyRequestPage {
   completedCount: number;
 }
 
-// 서버 최대 페이지 크기. 의뢰가 이보다 많으면 최근 것만 보임
-// TODO: 의뢰가 많아지면 탭별 '더 보기'(page 증가)로 나눠 받기
+// 서버 최대 페이지 크기. 의뢰가 이보다 많으면 최근 것만 보임 (마이페이지 내 의뢰 내역)
+// 촬영/편집 탭이 있어 서버 개수(두 종류 합산)를 쓸 수 없어서 한 번에 받아 직접 셈
 const PAGE_SIZE = 100;
+// 의뢰 메인 목록의 무한 스크롤 한 번에 받는 개수
+const SCROLL_PAGE_SIZE = 10;
 
 const toHourMinute = (time: string | null) => time?.slice(0, 5);
 
@@ -155,6 +160,8 @@ function toStatus({ displayStatus, serviceType }: MyRequestItem): MyRequestStatu
       return 'completed';
     case 'CANCELLED':
       return 'canceled';
+    case 'UNKNOWN':
+      return 'unknown';
     default:
       // 서버도 판단하지 못한 상태는 보여 주지 않음
       return null;
@@ -176,6 +183,7 @@ const MESSAGES: Record<MyRequestStatus, { shoot: string; edit: string }> = {
   closed: { shoot: '', edit: '' },
   expertCanceled: { shoot: '', edit: '' },
   canceled: { shoot: '의뢰를 취소했어요.', edit: '의뢰를 취소했어요.' },
+  unknown: { shoot: '의뢰 상태를 확인하고 있어요.', edit: '의뢰 상태를 확인하고 있어요.' },
 };
 
 function toCard(item: MyRequestItem): MyRequest | null {
@@ -208,7 +216,13 @@ function toCard(item: MyRequestItem): MyRequest | null {
     photographers,
     proposalCount: item.proposalCount,
     headline:
-      status === 'canceled' ? '의뢰 취소' : status === 'waiting' ? '제안 대기 중' : undefined,
+      status === 'canceled'
+        ? '의뢰 취소'
+        : status === 'waiting'
+          ? '제안 대기 중'
+          : status === 'unknown'
+            ? '상태 확인 중'
+            : undefined,
     message:
       status === 'proposal'
         ? `새로운 제안 ${item.proposalCount}개가 도착했어요.`
@@ -232,16 +246,51 @@ function toCard(item: MyRequestItem): MyRequest | null {
   };
 }
 
-async function fetchTab(status: 'IN_PROGRESS' | 'COMPLETED'): Promise<MyRequest[]> {
+const TAB_STATUS: Record<MyRequestTab, 'IN_PROGRESS' | 'COMPLETED'> = {
+  ongoing: 'IN_PROGRESS',
+  completed: 'COMPLETED',
+};
+
+// 최신 등록순 (등록 시각이 같으면 의뢰 ID 큰 순)
+async function fetchPage(tab: MyRequestTab, page: number, size: number): Promise<MyRequestPage> {
   const { data } = await client.get<ApiResponse<MyRequestPage>>('/members/me/requests', {
-    params: { status, page: 0, size: PAGE_SIZE },
+    params: { status: TAB_STATUS[tab], page, size },
   });
   if (!data.isSuccess || !data.result) throw new Error('나의 의뢰 응답이 올바르지 않아요');
-  return data.result.content.flatMap((item) => toCard(item) ?? []);
+  return data.result;
+}
+
+const toCards = (items: MyRequestItem[]) => items.flatMap((item) => toCard(item) ?? []);
+
+async function fetchTab(tab: MyRequestTab): Promise<MyRequest[]> {
+  return toCards((await fetchPage(tab, 0, PAGE_SIZE)).content);
+}
+
+export interface MyRequestScrollPage {
+  requests: MyRequest[];
+  // 마지막 페이지면 더 요청하지 않음
+  last: boolean;
+  // 진행 중 · 완료 탭 전체 개수 (촬영·편집 합산, 어느 탭을 조회해도 둘 다 옴)
+  counts: Record<MyRequestTab, number>;
+}
+
+// 의뢰 메인 목록: 탭별로 10개씩 (page는 0부터)
+export async function fetchMyRequestPage(
+  tab: MyRequestTab,
+  page: number,
+): Promise<MyRequestScrollPage> {
+  const result = await fetchPage(tab, page, SCROLL_PAGE_SIZE);
+  return {
+    requests: toCards(result.content),
+    last:
+      result.content.length < SCROLL_PAGE_SIZE ||
+      (page + 1) * SCROLL_PAGE_SIZE >= result.totalElements,
+    counts: { ongoing: result.inProgressCount, completed: result.completedCount },
+  };
 }
 
 // 진행 중 / 완료 목록 (최근 의뢰가 앞)
 export async function fetchMyRequests(): Promise<Record<MyRequestTab, MyRequest[]>> {
-  const [ongoing, completed] = await Promise.all([fetchTab('IN_PROGRESS'), fetchTab('COMPLETED')]);
+  const [ongoing, completed] = await Promise.all([fetchTab('ongoing'), fetchTab('completed')]);
   return { ongoing, completed };
 }

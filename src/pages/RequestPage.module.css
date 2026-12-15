@@ -188,7 +188,8 @@
 .badge_confirmed,
 .badge_editWaiting,
 .badge_editing,
-.badge_revising {
+.badge_revising,
+.badge_unknown {
   background-color: #d9d9d9;
   color: #6a6a6a;
 }
@@ -281,4 +282,34 @@
   font-size: 13px;
   color: #8f8f8f;
   text-align: center;
+}
+
+.loadError p {
+  margin: 0;
+}
+
+.retryButton {
+  height: 36px;
+  margin-top: 12px;
+  padding: 0 16px;
+  border: 1px solid #d9d9d9;
+  border-radius: 15px;
+  background-color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #777879;
+  cursor: pointer;
+}
+
+/* 화면에 보이면 다음 페이지를 불러오는 표시 지점 */
+.moreTrigger {
+  height: 1px;
+}
+
+/* 다음 페이지 불러오는 중 */
+.loadingMore {
+  display: flex;
+  justify-content: center;
+  padding: 24px 0;
 }
