@@ -213,6 +213,8 @@ function EntryList({
     try {
       if (voted) await cancelContestVote(entryId);
       else await voteContestEntry(entryId);
+      // 나의 활동 · 콘테스트 투표 내역도 다시 받게 함 (응답 전에 화면을 떠났어도)
+      void queryClient.invalidateQueries({ queryKey: MY_CONTEST_VOTES_QUERY_KEY });
       if (!active.current) return;
       const diff = voted ? -1 : 1;
       setList((prev) => ({
@@ -224,12 +226,14 @@ function EntryList({
         ),
       }));
       onVoted(diff);
-      // 나의 활동 · 콘테스트 투표 내역의 미리보기도 다시 받게 함
-      void queryClient.invalidateQueries({ queryKey: MY_CONTEST_VOTES_QUERY_KEY });
       if (sort === 'POPULAR') reloadLoaded(list.entries.length);
     } catch (error) {
-      if (!active.current) return;
       const reason = getContestVoteError(error);
+      // 이미 투표했거나 없는 작품이면 서버 상태가 바뀐 것이라 투표 내역도 다시 받게 함
+      if (reason === 'alreadyVoted' || reason === 'notFound') {
+        void queryClient.invalidateQueries({ queryKey: MY_CONTEST_VOTES_QUERY_KEY });
+      }
+      if (!active.current) return;
       if (reason === 'unauthorized') return;
       if (reason === 'notAllowed') {
         // 내 작품 · 투표 기간이 아님 둘 다 같은 코드라 회차 상태로 구분
