@@ -125,9 +125,10 @@ interface MyRequestPage {
   completedCount: number;
 }
 
-// 서버 최대 페이지 크기. 의뢰가 이보다 많으면 최근 것만 보임 (마이페이지 내 의뢰 내역)
-// 촬영/편집 탭이 있어 서버 개수(두 종류 합산)를 쓸 수 없어서 한 번에 받아 직접 셈
+// 서버 최대 페이지 크기
 const PAGE_SIZE = 100;
+// 전체 조회 안전장치: 이 페이지 수(5,000건)를 넘으면 멈춤
+const MAX_PAGES = 50;
 // 의뢰 메인 목록의 무한 스크롤 한 번에 받는 개수
 const SCROLL_PAGE_SIZE = 10;
 
@@ -262,8 +263,29 @@ async function fetchPage(tab: MyRequestTab, page: number, size: number): Promise
 
 const toCards = (items: MyRequestItem[]) => items.flatMap((item) => toCard(item) ?? []);
 
+// 첫 100개 (나의 활동 미리보기용)
 async function fetchTab(tab: MyRequestTab): Promise<MyRequest[]> {
   return toCards((await fetchPage(tab, 0, PAGE_SIZE)).content);
+}
+
+// 탭의 의뢰를 마지막 페이지까지 100개씩 이어서 받음 (requestId 중복 제거)
+// 중간에 하나라도 실패하면 전체 실패 (일부만 보여 주면 개수가 틀려짐)
+async function fetchAllOfTab(tab: MyRequestTab): Promise<MyRequestItem[]> {
+  const items: MyRequestItem[] = [];
+  const seen = new Set<number>();
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const result = await fetchPage(tab, page, PAGE_SIZE);
+    for (const item of result.content) {
+      if (seen.has(item.requestId)) continue;
+      seen.add(item.requestId);
+      items.push(item);
+    }
+    // 덜 찬 페이지거나 전체 개수만큼 받았으면 끝
+    const done =
+      result.content.length < PAGE_SIZE || (page + 1) * PAGE_SIZE >= result.totalElements;
+    if (done) break;
+  }
+  return items;
 }
 
 export interface MyRequestScrollPage {
@@ -289,7 +311,22 @@ export async function fetchMyRequestPage(
   };
 }
 
-// 진행 중 / 완료 목록 (최근 의뢰가 앞)
+// 마이페이지 내 의뢰 내역: 진행 중 / 완료 전체 (최근 의뢰가 앞)
+// 서버에 촬영/편집 필터와 종류별 개수가 없어서 전부 받은 뒤 화면에서 종류별로 나누고 셈
+export async function fetchAllMyRequests(): Promise<Record<MyRequestTab, MyRequest[]>> {
+  const [ongoing, completed] = await Promise.all([
+    fetchAllOfTab('ongoing'),
+    fetchAllOfTab('completed'),
+  ]);
+  // 두 탭을 받는 사이에 완료된 의뢰는 양쪽에 올 수 있어 완료 쪽만 남김
+  const completedIds = new Set(completed.map(({ requestId }) => requestId));
+  return {
+    ongoing: toCards(ongoing.filter(({ requestId }) => !completedIds.has(requestId))),
+    completed: toCards(completed),
+  };
+}
+
+// 진행 중 / 완료 목록 첫 100개씩 (나의 활동 미리보기)
 export async function fetchMyRequests(): Promise<Record<MyRequestTab, MyRequest[]>> {
   const [ongoing, completed] = await Promise.all([fetchTab('ongoing'), fetchTab('completed')]);
   return { ongoing, completed };

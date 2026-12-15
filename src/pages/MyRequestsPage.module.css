@@ -137,3 +137,21 @@
   color: #8f8f8f;
   text-align: center;
 }
+
+.empty p {
+  margin: 0;
+}
+
+.retryButton {
+  height: 36px;
+  margin-top: 12px;
+  padding: 0 16px;
+  border: 1px solid #d9d9d9;
+  border-radius: 15px;
+  background-color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #777879;
+  cursor: pointer;
+}

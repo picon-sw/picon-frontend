@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
-  fetchMyRequests,
+  fetchAllMyRequests,
   formatMyRequestMeta,
   getMyRequestDetailPath,
   MY_REQUEST_STATUS_LABEL,
@@ -142,10 +142,12 @@ export function MyRequestsPage() {
   });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  // 다시 시도하면 1 증가 → 다시 조회
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     let ignore = false;
-    fetchMyRequests()
+    fetchAllMyRequests()
       .then((result) => {
         if (!ignore) setRequests(result);
       })
@@ -158,7 +160,13 @@ export function MyRequestsPage() {
     return () => {
       ignore = true;
     };
-  }, []);
+  }, [retryCount]);
+
+  const retry = () => {
+    setLoadError(false);
+    setLoading(true);
+    setRetryCount((prev) => prev + 1);
+  };
 
   const ofKind = (list: MyRequest[]) => list.filter((request) => request.kind === kindTab);
   const ongoing = ofKind(requests.ongoing);
@@ -186,8 +194,8 @@ export function MyRequestsPage() {
           options={filters.map(({ value, label, items }) => ({
             value,
             label,
-            // 불러오는 동안은 0건으로 보이지 않게 숫자를 숨김
-            count: loading ? undefined : items.length,
+            // 불러오는 동안 · 실패했을 때는 0건으로 보이지 않게 숫자를 숨김
+            count: loading || loadError ? undefined : items.length,
           }))}
           value={filter}
           onChange={setFilter}
@@ -211,12 +219,15 @@ export function MyRequestsPage() {
             />
           ))}
         </ul>
+      ) : loadError ? (
+        <div className={styles.empty} role="alert">
+          <p>의뢰 내역을 불러오지 못했어요.</p>
+          <button type="button" className={styles.retryButton} onClick={retry}>
+            다시 시도
+          </button>
+        </div>
       ) : (
-        <p className={styles.empty} role={loadError ? 'alert' : undefined}>
-          {loadError
-            ? '의뢰 내역을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'
-            : '의뢰 내역이 없어요.'}
-        </p>
+        <p className={styles.empty}>의뢰 내역이 없어요.</p>
       )}
     </main>
   );
