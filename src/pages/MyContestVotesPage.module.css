@@ -89,8 +89,7 @@
   object-fit: cover;
 }
 
-.badgeVoted,
-.badgeAwarded {
+.badgeVoted {
   position: absolute;
   top: 8px;
   left: 8px;
@@ -100,14 +99,7 @@
   font-weight: 700;
   line-height: 14px;
   color: #fff;
-}
-
-.badgeVoted {
   background-color: #70b9df;
-}
-
-.badgeAwarded {
-  background-color: #2f7fae;
 }
 
 .workTitle {
@@ -149,4 +141,27 @@
   font-size: 13px;
   color: #8f8f8f;
   text-align: center;
+}
+
+.empty p {
+  margin: 0;
+}
+
+.retryButton {
+  height: 36px;
+  margin-top: 12px;
+  padding: 0 16px;
+  border: 1px solid #d9d9d9;
+  border-radius: 15px;
+  background-color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #777879;
+  cursor: pointer;
+}
+
+/* 불러오는 중: 작품 사진 자리 */
+.skeletonImage {
+  aspect-ratio: 173 / 213;
 }

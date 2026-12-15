@@ -97,3 +97,68 @@ export function getContestVoteError(error: unknown): ContestVoteError {
   if (code === 'ENTRY_NOT_FOUND') return 'notFound';
   return 'other';
 }
+
+// ---- 나의 콘테스트 투표 내역 (나의 활동) ----
+
+// 투표 · 취소 후 무효화할 react-query 키 (나의 활동 미리보기)
+export const MY_CONTEST_VOTES_QUERY_KEY = ['members', 'me', 'contest-votes'] as const;
+
+export interface MyContestVote {
+  entryId: number;
+  title: string;
+  // Pre-signed URL (10분 유효)
+  imageUrl: string | null;
+  // 탈퇴 등으로 없으면 null
+  authorName: string | null;
+  category: ContestEntryCategory;
+  // 이 작품의 전체 득표 수 (내 투표 수 아님)
+  voteCount: number;
+  // 내가 투표한 일시 (UTC ISO 8601). 다시 투표하면 새 일시
+  votedAt: string;
+  contestId: number;
+  contestTitle: string;
+  contestStatus: ContestStatus;
+  // 'YYYY-MM-DD' (한국 날짜, 시간 없음)
+  startDate: string;
+  endDate: string;
+}
+
+export interface MyContestVotePage {
+  content: MyContestVote[];
+  page: number;
+  size: number;
+  // 내가 지금 투표해 둔 작품 수
+  totalElements: number;
+  totalPages: number;
+  last: boolean;
+}
+
+// 최근 투표순 (같으면 나중 투표가 앞). 취소한 투표는 없음, 종료된 회차는 포함
+export async function fetchMyContestVotePage(page: number, size: number) {
+  const { data } = await client.get<ApiResponse<MyContestVotePage>>('/members/me/contest-votes', {
+    params: { page, size },
+  });
+  if (!data.isSuccess || !data.result) throw new Error('투표 내역 응답이 올바르지 않아요');
+  return data.result;
+}
+
+const ALL_VOTES_PAGE_SIZE = 100;
+// 안전장치 (100 x 50 = 5,000개)
+const MAX_VOTE_PAGES = 50;
+
+// 투표 내역 전체 (100개씩 마지막 페이지까지, entryId 중복 제거)
+// 서버에 부문(촬영/편집) 필터가 없어서 전부 받은 뒤 화면에서 나눔. 하나라도 실패하면 전체 실패
+export async function fetchAllMyContestVotes(): Promise<MyContestVote[]> {
+  const votes: MyContestVote[] = [];
+  const seen = new Set<number>();
+  for (let page = 0; page < MAX_VOTE_PAGES; page += 1) {
+    const result = await fetchMyContestVotePage(page, ALL_VOTES_PAGE_SIZE);
+    for (const vote of result.content) {
+      if (seen.has(vote.entryId)) continue;
+      seen.add(vote.entryId);
+      votes.push(vote);
+    }
+    if (result.last || result.content.length < ALL_VOTES_PAGE_SIZE) break;
+  }
+  return votes;
+}

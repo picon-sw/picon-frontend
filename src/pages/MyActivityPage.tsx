@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
+import { fetchMyContestVotePage, MY_CONTEST_VOTES_QUERY_KEY } from '../api/contests';
 import { fetchMyFavorites } from '../api/favorites';
 import { fetchMyRequests, MY_REQUEST_STATUS_LABEL } from '../api/myRequests';
 import chevronRightIcon from '../assets/icons/explore/chevron-right.svg';
@@ -44,6 +45,12 @@ async function fetchLikedPreview(): Promise<ImageItem[]> {
     id: expert.expertId,
     imageUrl: expert.representativeImage,
   }));
+}
+
+// 콘테스트 투표 내역: 최근 투표한 작품 3개의 사진
+async function fetchVotePreview(): Promise<ImageItem[]> {
+  const { content } = await fetchMyContestVotePage(0, PREVIEW_COUNT);
+  return content.map((vote) => ({ id: vote.entryId, imageUrl: vote.imageUrl }));
 }
 
 interface SectionHeaderProps {
@@ -146,7 +153,7 @@ function renderImages(items: ImageItem[]) {
   );
 }
 
-// TODO: 백엔드에 작성한 리뷰 목록 · 콘테스트 API가 생기면 미리보기와 화살표(/my/activity/reviews, /my/activity/votes) 연결
+// TODO: 작성한 리뷰 목록 연결 시 미리보기와 화살표(/my/activity/reviews) 연결
 function NotReady() {
   return <p className={styles.message}>준비 중인 기능이에요.</p>;
 }
@@ -184,8 +191,14 @@ export function MyActivityPage() {
       </section>
 
       <section className={styles.section}>
-        <SectionHeader title="콘테스트 투표 내역" />
-        <NotReady />
+        <SectionHeader title="콘테스트 투표 내역" to="/my/activity/votes" />
+        <Preview
+          queryKey={[...MY_CONTEST_VOTES_QUERY_KEY, 'preview']}
+          queryFn={fetchVotePreview}
+          label="콘테스트 투표 내역"
+          emptyMessage="투표한 작품이 없어요."
+          renderItems={renderImages}
+        />
       </section>
     </main>
   );
