@@ -1,7 +1,15 @@
+import { isAxiosError } from 'axios';
 import { client, type ApiResponse } from './client';
 
 // 필요한 도움. 촬영과 편집을 모두 고르면 SHOOTING_EDITING
 export type ServiceType = 'SHOOTING' | 'SHOOTING_EDITING' | 'EDITING';
+
+// 앱 전체 표기에 맞춰 EDITING은 '편집' (백엔드 문서의 '보정'과 같은 뜻)
+export const SERVICE_TYPE_LABEL: Record<ServiceType, string> = {
+  SHOOTING: '촬영',
+  EDITING: '편집',
+  SHOOTING_EDITING: '촬영 및 편집',
+};
 
 export type Mood =
   'BRIGHT' | 'NATURAL' | 'CALM' | 'SOPHISTICATED' | 'DREAMY' | 'DISTINCTIVE' | 'DRAMATIC';
@@ -69,4 +77,28 @@ export async function fetchMyPageSummary() {
   const { data } = await client.get<ApiResponse<MyPageSummary>>('/members/me');
   if (!data.result) throw new Error('마이페이지 응답이 비어 있습니다.');
   return data.result;
+}
+
+// ---- 관심 분야 · 사진 취향 수정 (마이페이지 → 내 취향 설정) ----
+
+export interface UpdatePreferencesRequest {
+  serviceType: ServiceType;
+  // 1~3개, 중복 없이 (바꾸지 않은 값도 함께 보내는 전체 교체)
+  moods: Mood[];
+}
+
+// 성공 응답에는 result가 없음. 저장 후 마이페이지(GET /members/me)를 다시 받아 반영
+export async function updatePreferences(body: UpdatePreferencesRequest) {
+  await client.put<ApiResponse<undefined>>('/members/me/preferences', body);
+}
+
+// invalid: 잘못된 값(400) / notOnboarded: 온보딩 전(409)
+export type PreferencesError = 'invalid' | 'notOnboarded' | 'unauthorized' | 'other';
+
+export function getPreferencesError(error: unknown): PreferencesError {
+  const status = isAxiosError(error) ? error.response?.status : undefined;
+  if (status === 401) return 'unauthorized';
+  if (status === 400) return 'invalid';
+  if (status === 409) return 'notOnboarded';
+  return 'other';
 }
