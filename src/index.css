@@ -5,6 +5,11 @@
   box-sizing: border-box;
 }
 
+/* 모바일에서 두 번 눌러 확대되지 않게 (두 손가락 확대는 iOS 접근성 설정을 따름) */
+html {
+  touch-action: manipulation;
+}
+
 body {
   margin: 0;
   font-family: system-ui, 'Segoe UI', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
