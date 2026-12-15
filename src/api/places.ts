@@ -17,7 +17,6 @@ export interface Region {
 // 요청서에 담는 촬영 지역 (상세 주소는 작가에게 전달됨)
 export interface ShootLocation {
   // 지역 검색으로 고른 경우에만 있음
-  // TODO: 작가 지역으로 바로 의뢰(ExpertRegionSheet)도 API 연동 때 코드 받기
   regionCode?: number;
   sido: string;
   sigungu: string;

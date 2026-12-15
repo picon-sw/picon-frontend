@@ -166,6 +166,14 @@
   margin-bottom: 20px;
 }
 
+/* 바로 의뢰 작가 정보를 불러오는 중 · 실패 */
+.directStatus {
+  margin: 0 0 20px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #8f8f8f;
+}
+
 /* 바로 의뢰 작가가 받지 않는 작업 */
 .optionDisabled {
   border-color: #f2f2f2;

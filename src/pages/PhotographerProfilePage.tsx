@@ -565,9 +565,9 @@ export function PhotographerProfilePage() {
   const { expert } = current;
   const { nickname, rating, reviewCount, introduction, reviewSummary, profileImage } = expert;
 
-  // TODO: 지정 의뢰 생성 API가 생기면 expertId를 넘겨 바로 의뢰 (지금은 일반 의뢰로 이동)
+  // 바로 의뢰: 의뢰 종류를 고른 뒤 전문가 선택 없이 이 작가에게 요청서 등록
   const requestDirectly = () => {
-    navigate('/requests/new');
+    navigate(`/requests/new?expert=${expert.expertId}`);
   };
 
   const tabs: { value: ProfileTab; label: string }[] = [
@@ -673,7 +673,7 @@ export function PhotographerProfilePage() {
       )}
 
       {/* 하단바 바로 위에 고정 */}
-      {/* 바로 의뢰하기 (지정 의뢰 API가 생기기 전까지는 일반 의뢰로 이동) */}
+      {/* 바로 의뢰하기 */}
       <div className={styles.actions}>
         <button type="button" className={styles.requestButton} onClick={requestDirectly}>
           바로 의뢰하기

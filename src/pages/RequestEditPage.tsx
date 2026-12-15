@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import {
+  createRequest,
   EDIT_INTENSITIES,
   EDIT_ITEMS,
+  editRequestBody,
+  getRequestSendError,
   loadDraftPhotos,
   readEditFormDraft,
   saveDraftPhotos,
@@ -23,6 +26,7 @@ import { MoodPhotoPicker } from '../components/MoodPhotoPicker';
 import { PickedEditPhotos } from '../components/PickedEditPhotos';
 import { withSubject } from '../utils/korean';
 import { useAiFill } from '../hooks/useAiFill';
+import { formatDirectExpertSummary, useDirectExpert } from '../hooks/useDirectExpert';
 import { useEditPhotos } from '../hooks/useEditPhotos';
 import { useMoodPhotos } from '../hooks/useMoodPhotos';
 // 앱바 · 카드 · 칩 · 요청 사항 · 하단 버튼은 촬영 요청서와 같은 스타일 사용
@@ -139,6 +143,10 @@ export function RequestEditPage() {
       ? getExpert(source.reservedExpertId)
       : null;
   const directExpert = sourceExpert?.acceptsEdit ? sourceExpert : null;
+  // 작가 프로필에서 바로 의뢰 (/requests/new/edit?expert={id}). 촬영 후 편집 맡기기와는 따로
+  const profile = useDirectExpert();
+  const profileRequested = fromId === null && profile.requested;
+  const profileExpert = fromId === null ? profile.expert : null;
   const pickedPhotos = source
     ? purchasedPhotos(source).filter((photo) => pickedIds.includes(photo.id))
     : [];
@@ -168,7 +176,9 @@ export function RequestEditPage() {
     items.length > 0 &&
     (fromId !== null
       ? directExpert !== null && pickedPhotos.length > 0 && !sending
-      : editPhotos.length > 0 && editPhotos.every(({ status }) => status === 'done'));
+      : (!profileRequested || (profileExpert !== null && !sending)) &&
+        editPhotos.length > 0 &&
+        editPhotos.every(({ status }) => status === 'done'));
   // 보정 항목은 누른 순서가 아니라 화면에 보이는 순서로
   const orderedItems = EDIT_ITEMS.filter(({ code }) => items.includes(code));
   const itemText = orderedItems.map(({ label }) => label).join(', ');
@@ -208,6 +218,46 @@ export function RequestEditPage() {
       navigate('/requests/done', { replace: true, state });
     } catch {
       setToast('요청을 보내지 못했어요. 잠시 후 다시 시도해 주세요.');
+      setSending(false);
+    }
+  };
+
+  // 작가 프로필에서 바로 의뢰: 전문가 선택 없이 그 작가에게 요청서 등록
+  const sendToProfileExpert = async () => {
+    if (!canSubmit || strength === null || !profileExpert) return;
+    setSending(true);
+    const imageKeys = editPhotos.flatMap(({ key }) => (key ? [key] : []));
+    const summary = summaryOf(editPhotos.length);
+    try {
+      const body = editRequestBody(
+        {
+          intensity: strength,
+          items: orderedItems.map(({ code }) => code),
+          imageKeys,
+          note: note.trim(),
+        },
+        {
+          title: summary.title,
+          requirement: note.trim() || undefined,
+          referenceImageKey: imageKey ?? undefined,
+          expertIds: [profileExpert.expertId],
+        },
+      );
+      await createRequest(body);
+      const { expertId, nickname, profileImage } = profileExpert;
+      const state: RequestDoneState = {
+        summary,
+        experts: [{ id: expertId, name: nickname, profileImageUrl: profileImage ?? undefined }],
+        kind: 'edit',
+      };
+      navigate('/requests/done', { replace: true, state });
+    } catch (error) {
+      const result = getRequestSendError(error, { direct: true });
+      if ('onboardingRequired' in result) {
+        navigate('/onboarding/terms', { replace: true });
+        return;
+      }
+      setToast(result.message);
       setSending(false);
     }
   };
@@ -260,17 +310,27 @@ export function RequestEditPage() {
       </header>
 
       <div className={shootStyles.content}>
-        <p className={shootStyles.intro}>
+        <p
+          className={shootStyles.intro}
+          role={profileRequested && profile.error ? 'alert' : undefined}
+        >
           {directExpert
             ? `${withSubject(directExpert.name)} 확인하고 샘플과 견적을 보내 드려요.`
-            : '전문가를 골라 견적을 받아보세요.'}
+            : profileExpert
+              ? `${withSubject(profileExpert.nickname)} 확인하고 샘플과 견적을 보내 드려요.`
+              : profileRequested && profile.error
+                ? '작가 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'
+                : profileRequested && profile.loading
+                  ? '작가 정보를 불러오는 중이에요.'
+                  : '전문가를 골라 견적을 받아보세요.'}
         </p>
 
         <div className={shootStyles.form}>
           {directExpert && source ? (
             <>
               <DirectExpertBanner
-                expert={directExpert}
+                name={directExpert.name}
+                profileImageUrl={directExpert.profileImageUrl}
                 title={`${directExpert.name}에게 바로 편집을 맡겨요`}
                 text={`${source.title}에서 구매한 사진 · 1장 ${formatWon(editPriceOf(directExpert))}~`}
               />
@@ -281,12 +341,21 @@ export function RequestEditPage() {
               />
             </>
           ) : (
-            <EditPhotoPicker
-              photos={editPhotos}
-              onAdd={addEditPhotos}
-              onRemove={removeEditPhoto}
-              onRetry={retryPhoto}
-            />
+            <>
+              {profileExpert && (
+                <DirectExpertBanner
+                  name={profileExpert.nickname}
+                  profileImageUrl={profileExpert.profileImage}
+                  text={formatDirectExpertSummary(profileExpert, 'EDITING')}
+                />
+              )}
+              <EditPhotoPicker
+                photos={editPhotos}
+                onAdd={addEditPhotos}
+                onRemove={removeEditPhoto}
+                onRetry={retryPhoto}
+              />
+            </>
           )}
 
           <section className={shootStyles.card}>
@@ -381,9 +450,15 @@ export function RequestEditPage() {
             type="button"
             className={shootStyles.nextButton}
             disabled={!canSubmit}
-            onClick={fromId !== null ? sendDirect : goToExperts}
+            onClick={
+              fromId !== null ? sendDirect : profileRequested ? sendToProfileExpert : goToExperts
+            }
           >
-            {directExpert ? `${directExpert.name}에게 요청 보내기` : '작가 고르러 가기'}
+            {directExpert
+              ? `${directExpert.name}에게 요청 보내기`
+              : profileExpert
+                ? `${profileExpert.nickname}에게 요청 보내기`
+                : '작가 고르러 가기'}
           </button>
         </div>
       </div>
