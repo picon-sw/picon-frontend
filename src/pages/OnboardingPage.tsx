@@ -74,6 +74,10 @@ export function OnboardingPage() {
   // 업로드에 성공한 사진의 imageKey (온보딩 저장 때 profileImageKey로 보냄)
   const [photoKey, setPhotoKey] = useState<string | null>(null);
   const [photoUploading, setPhotoUploading] = useState(false);
+  // 업로드 · 저장에 실패한 사진: 다시 올리기 / 사진 없이 계속하기 중 하나를 고를 때까지 시작하기 막힘
+  const [photoFailed, setPhotoFailed] = useState(false);
+  // 마지막으로 고른 사진 (다시 올리기용)
+  const photoFile = useRef<File | null>(null);
   // 사진을 다시 고르면 1 증가 → 이전 사진의 늦은 업로드 결과는 무시
   const photoSeq = useRef(0);
 
@@ -152,10 +156,8 @@ export function OnboardingPage() {
       return;
     }
 
+    photoFile.current = file;
     const seq = ++photoSeq.current;
-    setPhotoKey(null);
-    setPhotoUploading(true);
-
     const reader = new FileReader();
     reader.onload = () => {
       if (seq === photoSeq.current && typeof reader.result === 'string') {
@@ -163,6 +165,14 @@ export function OnboardingPage() {
       }
     };
     reader.readAsDataURL(file);
+    startUpload(file, seq);
+  }
+
+  // 업로드 (다시 올리기도 여기로, 매번 새 업로드 주소를 받음)
+  function startUpload(file: File, seq = ++photoSeq.current) {
+    setPhotoKey(null);
+    setPhotoFailed(false);
+    setPhotoUploading(true);
 
     uploadProfileImage(file)
       .then((key) => {
@@ -172,11 +182,14 @@ export function OnboardingPage() {
       })
       .catch(() => {
         if (seq !== photoSeq.current) return;
-        // 실패하면 기본 이미지로 되돌림 (사진 없이도 진행 가능)
-        setPhoto('');
+        // 실패한 사진은 그대로 두고 다시 올릴지 · 사진 없이 갈지 고르게 함
         setPhotoUploading(false);
-        setToast('사진을 올리지 못했어요. 다시 골라 주세요');
+        setPhotoFailed(true);
       });
+  }
+
+  function retryPhoto() {
+    if (photoFile.current) startUpload(photoFile.current);
   }
 
   // 사진 선택을 취소 (진행 중인 업로드 결과도 무시)
@@ -185,6 +198,8 @@ export function OnboardingPage() {
     setPhoto('');
     setPhotoKey(null);
     setPhotoUploading(false);
+    setPhotoFailed(false);
+    photoFile.current = null;
   }
 
   // 사진 분위기는 최대 3개까지
@@ -214,10 +229,11 @@ export function OnboardingPage() {
         ...(photoKey ? { profileImageKey: photoKey } : {}),
       });
     } catch (error) {
-      // 404: 올린 사진을 서버에서 찾지 못함 → 사진을 지우고 다시 등록하도록
+      // 404: 올린 사진을 서버에서 찾지 못함 → 실패 상태로 두고 다시 올리기 / 사진 없이 계속하기
       if (axios.isAxiosError(error) && error.response?.status === 404) {
-        clearPhoto();
-        setToast('사진을 다시 등록해 주세요');
+        photoSeq.current += 1;
+        setPhotoKey(null);
+        setPhotoFailed(true);
         setSaving(false);
         return;
       }
@@ -252,7 +268,7 @@ export function OnboardingPage() {
       ? help.length > 0
       : step === 2
         ? selectedStyles.length > 0
-        : nickname.trim().length > 0 && phoneValid && !photoUploading;
+        : nickname.trim().length > 0 && phoneValid && !photoUploading && !photoFailed;
 
   // 없는 단계 주소는 로그인 화면으로
   if (step === -1) {
@@ -700,6 +716,7 @@ export function OnboardingPage() {
                       <Spinner size={28} tone="current" label="사진을 올리는 중" />
                     </span>
                   )}
+                  {photoFailed && <span className={styles.photoFailedMark}>업로드 실패</span>}
                 </button>
 
                 <button
@@ -720,13 +737,27 @@ export function OnboardingPage() {
                 hidden
               />
 
-              <button
-                type="button"
-                className={styles.photoButton}
-                onClick={() => photoInput.current?.click()}
-              >
-                사진 등록하기
-              </button>
+              {photoFailed ? (
+                <div className={styles.photoFailed} role="alert">
+                  <p>사진을 올리지 못했어요. 다시 올리거나 사진 없이 계속해 주세요.</p>
+                  <div className={styles.photoFailedActions}>
+                    <button type="button" className={styles.photoButton} onClick={retryPhoto}>
+                      다시 올리기
+                    </button>
+                    <button type="button" className={styles.photoButton} onClick={clearPhoto}>
+                      사진 없이 계속하기
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className={styles.photoButton}
+                  onClick={() => photoInput.current?.click()}
+                >
+                  사진 등록하기
+                </button>
+              )}
             </div>
 
             <div className={styles.profileForm}>
