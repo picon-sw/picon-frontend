@@ -26,7 +26,8 @@ import sophisticatedPhoto from '../assets/icons/onboarding/04_sophisticated.jpg'
 import dreamyPhoto from '../assets/icons/onboarding/05_dreamy.jpg';
 import uniquePhoto from '../assets/icons/onboarding/06_unique.jpg';
 import dramaticPhoto from '../assets/icons/onboarding/07_dramatic.jpg';
-import { SpinnerLabel } from '../components/Spinner';
+import { Spinner, SpinnerLabel } from '../components/Spinner';
+import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_FILE_SIZE, uploadProfileImage } from '../api/uploads';
 
 // 화면에는 한글 이름, 저장할 때는 MOODS의 코드(BRIGHT 등)로 바꿔 보냄
 const photoStyles = MOODS.map((mood) => mood.label);
@@ -68,7 +69,13 @@ export function OnboardingPage() {
   const [birthDate, setBirthDate] = useState('');
   const [gender, setGender] = useState('');
   const [phone, setPhone] = useState('');
+  // 미리보기 (기기에서 읽은 사진, 서버 주소 아님)
   const [photo, setPhoto] = useState('');
+  // 업로드에 성공한 사진의 imageKey (온보딩 저장 때 profileImageKey로 보냄)
+  const [photoKey, setPhotoKey] = useState<string | null>(null);
+  const [photoUploading, setPhotoUploading] = useState(false);
+  // 사진을 다시 고르면 1 증가 → 이전 사진의 늦은 업로드 결과는 무시
+  const photoSeq = useRef(0);
 
   // 약관 동의 (필수 2개, 선택 1개)
   const [serviceAgreed, setServiceAgreed] = useState(false);
@@ -130,19 +137,54 @@ export function OnboardingPage() {
     }
   }
 
+  // 사진을 고르면 바로 업로드 (끝날 때까지 시작하기는 막힘)
   function uploadPhoto(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
+    // 같은 사진을 다시 골라도 onChange가 오도록 비움
+    event.target.value = '';
     if (!file) return;
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      setToast('JPG, PNG, WebP 사진만 올릴 수 있어요');
+      return;
+    }
+    if (file.size === 0 || file.size > MAX_IMAGE_FILE_SIZE) {
+      setToast('10MB 이하 사진만 올릴 수 있어요');
+      return;
+    }
+
+    const seq = ++photoSeq.current;
+    setPhotoKey(null);
+    setPhotoUploading(true);
 
     const reader = new FileReader();
-
     reader.onload = () => {
-      if (typeof reader.result === 'string') {
+      if (seq === photoSeq.current && typeof reader.result === 'string') {
         setPhoto(reader.result);
       }
     };
-
     reader.readAsDataURL(file);
+
+    uploadProfileImage(file)
+      .then((key) => {
+        if (seq !== photoSeq.current) return;
+        setPhotoKey(key);
+        setPhotoUploading(false);
+      })
+      .catch(() => {
+        if (seq !== photoSeq.current) return;
+        // 실패하면 기본 이미지로 되돌림 (사진 없이도 진행 가능)
+        setPhoto('');
+        setPhotoUploading(false);
+        setToast('사진을 올리지 못했어요. 다시 골라 주세요');
+      });
+  }
+
+  // 사진 선택을 취소 (진행 중인 업로드 결과도 무시)
+  function clearPhoto() {
+    photoSeq.current += 1;
+    setPhoto('');
+    setPhotoKey(null);
+    setPhotoUploading(false);
   }
 
   // 사진 분위기는 최대 3개까지
@@ -168,8 +210,17 @@ export function OnboardingPage() {
         birth: birthDate || null,
         gender: gender === '여성' ? 'FEMALE' : gender === '남성' ? 'MALE' : null,
         phoneNumber: phone.trim() ? phone.replace(/-/g, '') : null,
+        // 업로드에 성공한 사진만. 사진이 없으면 필드를 뺌
+        ...(photoKey ? { profileImageKey: photoKey } : {}),
       });
     } catch (error) {
+      // 404: 올린 사진을 서버에서 찾지 못함 → 사진을 지우고 다시 등록하도록
+      if (axios.isAxiosError(error) && error.response?.status === 404) {
+        clearPhoto();
+        setToast('사진을 다시 등록해 주세요');
+        setSaving(false);
+        return;
+      }
       // 409: 이미 온보딩을 끝낸 회원 → 홈으로
       if (!axios.isAxiosError(error) || error.response?.status !== 409) {
         setToast(
@@ -201,7 +252,7 @@ export function OnboardingPage() {
       ? help.length > 0
       : step === 2
         ? selectedStyles.length > 0
-        : nickname.trim().length > 0 && phoneValid;
+        : nickname.trim().length > 0 && phoneValid && !photoUploading;
 
   // 없는 단계 주소는 로그인 화면으로
   if (step === -1) {
@@ -644,6 +695,11 @@ export function OnboardingPage() {
                     alt="프로필 사진"
                     className={photo ? styles.uploadedPhoto : styles.profileHuman}
                   />
+                  {photoUploading && (
+                    <span className={styles.photoUploading}>
+                      <Spinner size={28} tone="current" label="사진을 올리는 중" />
+                    </span>
+                  )}
                 </button>
 
                 <button
@@ -656,7 +712,13 @@ export function OnboardingPage() {
                 </button>
               </div>
 
-              <input ref={photoInput} type="file" accept="image/*" onChange={uploadPhoto} hidden />
+              <input
+                ref={photoInput}
+                type="file"
+                accept={ALLOWED_IMAGE_TYPES.join(',')}
+                onChange={uploadPhoto}
+                hidden
+              />
 
               <button
                 type="button"
@@ -744,7 +806,15 @@ export function OnboardingPage() {
           disabled={!canNext || saving}
           onClick={nextStep}
         >
-          {saving ? <SpinnerLabel text="저장하고 있어요" /> : step === 3 ? '시작하기' : '다음'}
+          {saving ? (
+            <SpinnerLabel text="저장하고 있어요" />
+          ) : step === 3 && photoUploading ? (
+            <SpinnerLabel text="사진을 올리고 있어요" />
+          ) : step === 3 ? (
+            '시작하기'
+          ) : (
+            '다음'
+          )}
         </button>
       </footer>
 

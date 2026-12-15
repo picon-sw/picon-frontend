@@ -44,10 +44,12 @@ export interface OnboardingRequest {
   birth: string | null; // yyyy-MM-dd, 오늘 이전
   gender: Gender | null;
   phoneNumber: string | null; // 하이픈 없이 숫자 10~11자리
+  // 업로드에 성공한 프로필 사진 imageKey. 사진이 없으면 필드를 빼고 보냄 (빈 문자열 금지)
+  profileImageKey?: string;
 }
 
 // 약관 동의부터 프로필까지 한 번에 저장. 이미 온보딩한 회원이면 409
-// 프로필 사진은 이번 범위에서 제외 (이후 프로필 수정에서 등록)
+// 프로필 사진 imageKey가 서버에 없으면 404 IMAGE_NOT_FOUND
 export async function completeOnboarding(body: OnboardingRequest) {
   await client.put<ApiResponse<undefined>>('/members/me/onboarding', body);
 }
