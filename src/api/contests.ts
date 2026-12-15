@@ -39,8 +39,8 @@ export interface ContestEntry {
   voteCount: number;
   // 로그인 회원이 투표했는지
   voted: boolean;
-  // 로그인 회원 본인의 작품인지 (백엔드 추가 예정이라 안 올 수 있음)
-  isMine?: boolean;
+  // 로그인 회원 본인의 작품인지 (voted와 별개. 닉네임 비교로 판단하지 않음)
+  isMine: boolean;
 }
 
 export interface ContestEntryPage {

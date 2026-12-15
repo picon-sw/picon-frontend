@@ -294,9 +294,11 @@ function EntryList({
                 authorName={entry.authorName}
                 voteCount={entry.voteCount}
                 onImageError={reloadImages}
-                // 투표는 OPEN일 때만, 내 작품은 버튼 없음
+                // 투표는 OPEN일 때만. 내 작품은 누를 수 없는 '내 작품' 표시
                 action={
-                  canVote && !entry.isMine ? (
+                  !canVote ? undefined : entry.isMine ? (
+                    <span className={styles.mineLabel}>내 작품</span>
+                  ) : (
                     <button
                       type="button"
                       className={
@@ -310,7 +312,7 @@ function EntryList({
                       <span aria-hidden="true">{entry.voted ? '♥' : '♡'}</span>
                       {entry.voted ? '완료' : '투표'}
                     </button>
-                  ) : undefined
+                  )
                 }
               />
             </li>

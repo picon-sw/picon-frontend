@@ -159,6 +159,19 @@
   cursor: default;
 }
 
+/* 내 작품 표시 (투표 버튼 자리, 누를 수 없음) */
+.mineLabel {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.92);
+  font-size: 11px;
+  font-weight: 700;
+  color: #8e8e8e;
+}
+
 /* 불러오는 중 · 빈 목록 · 오류 */
 .loading {
   display: flex;
