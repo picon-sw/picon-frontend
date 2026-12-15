@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { fetchMyPageSummary, MOODS, SERVICE_TYPE_LABEL, type MyPageSummary } from '../api/members';
 import chevronRightSmallIcon from '../assets/icons/explore/chevron-right-small.svg';
@@ -23,16 +23,28 @@ const EMPTY_SERVICE_TYPE = '-';
 
 // TODO: 백엔드에 프로필 수정 API가 생기면 수정 화면(/my/profile/edit)으로 이동
 const NOT_READY_MESSAGE = '준비 중인 기능이에요.';
+// 프로필 사진을 못 불러와 다시 조회하는 건 1분에 한 번까지
+const IMAGE_REFETCH_INTERVAL = 60 * 1000;
 
 interface ProfileAvatarProps {
   imageUrl: string | null;
+  // 사진을 못 불러왔을 때 (주소 만료일 수 있어 마이페이지를 다시 받음)
+  onError: () => void;
 }
 
 // 사진이 없거나 못 불러오면(Pre-signed URL 만료 등) 회색 빈 칸
-function ProfileAvatar({ imageUrl }: ProfileAvatarProps) {
+function ProfileAvatar({ imageUrl, onError }: ProfileAvatarProps) {
   const [failed, setFailed] = useState(false);
   return imageUrl && !failed ? (
-    <img className={styles.avatar} src={imageUrl} alt="" onError={() => setFailed(true)} />
+    <img
+      className={styles.avatar}
+      src={imageUrl}
+      alt=""
+      onError={() => {
+        setFailed(true);
+        onError();
+      }}
+    />
   ) : (
     <span className={`${styles.avatar} ${styles.avatarEmpty}`} />
   );
@@ -41,10 +53,11 @@ function ProfileAvatar({ imageUrl }: ProfileAvatarProps) {
 interface MySummaryProps {
   summary: MyPageSummary;
   onNotReady: () => void;
+  onImageError: () => void;
 }
 
 // 프로필 · 내 취향 · 활동 개수
-function MySummary({ summary, onNotReady }: MySummaryProps) {
+function MySummary({ summary, onNotReady, onImageError }: MySummaryProps) {
   const { nickname, profileImage, introduction, serviceType, moods } = summary;
   const moodLabels = moods.flatMap((mood) => MOOD_LABEL.get(mood) ?? []);
   const stats = [
@@ -57,7 +70,7 @@ function MySummary({ summary, onNotReady }: MySummaryProps) {
     <>
       <section className={styles.profile}>
         {/* 사진 URL이 바뀌면(재조회) 실패 표시를 처음부터 다시 */}
-        <ProfileAvatar key={profileImage} imageUrl={profileImage} />
+        <ProfileAvatar key={profileImage} imageUrl={profileImage} onError={onImageError} />
         <div className={styles.info}>
           <p className={styles.nickname}>{nickname?.trim() || EMPTY_NICKNAME}</p>
           {introduction?.trim() && <p className={styles.introduction}>{introduction}</p>}
@@ -134,6 +147,15 @@ export function MyPage() {
     queryFn: fetchMyPageSummary,
   });
 
+  // 사진 주소(10분 유효)가 만료됐을 수 있어 다시 조회. 계속 반복되지 않게 1분에 한 번까지
+  const lastImageRefetch = useRef(0);
+  const refetchForImage = () => {
+    const now = Date.now();
+    if (now - lastImageRefetch.current < IMAGE_REFETCH_INTERVAL) return;
+    lastImageRefetch.current = now;
+    void summaryQuery.refetch();
+  };
+
   // 안내 문구는 2초 뒤 사라짐
   const [toast, setToast] = useState<string | null>(null);
   useEffect(() => {
@@ -146,7 +168,11 @@ export function MyPage() {
     // 다시 조회하다 실패해도 이미 받은 값이 있으면 그대로 보여줌
     if (summaryQuery.data) {
       return (
-        <MySummary summary={summaryQuery.data} onNotReady={() => setToast(NOT_READY_MESSAGE)} />
+        <MySummary
+          summary={summaryQuery.data}
+          onNotReady={() => setToast(NOT_READY_MESSAGE)}
+          onImageError={refetchForImage}
+        />
       );
     }
     if (summaryQuery.isError) {

@@ -289,6 +289,7 @@
   height: 120px;
 }
 .profilePhoto {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -301,6 +302,16 @@
   background: #dff1fb;
   box-sizing: border-box;
   cursor: pointer;
+}
+/* 사진을 올리는 동안 사진 위에 어두운 막 + 스피너 */
+.photoUploading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
 }
 .profileHuman {
   width: 48px;
