@@ -1,5 +1,6 @@
 // 콘테스트 화면 더미 데이터
 // TODO: 콘테스트 API 연동 시 이 파일을 API 응답으로 교체
+import type { ContestStatus } from '../api/contests';
 import {
   DEMO_CONTEST_BANNER_IMAGE,
   DEMO_CONTEST_ENTRY_IMAGES,
@@ -25,6 +26,8 @@ export interface ContestEntry {
   voteCount: number;
   // 등록순 정렬용
   createdAt: string;
+  // 로그인 회원 본인의 작품인지 (투표 버튼 대신 '내 작품')
+  isMine?: boolean;
 }
 
 export interface ContestWinner extends ContestEntry {
@@ -45,6 +48,10 @@ export const CURRENT_CONTEST = {
   theme: '가을의 미학',
   description: '짙어지는 계절의 빛과 색을 담아주세요.',
   bannerImage: DEMO_CONTEST_BANNER_IMAGE,
+  // 출품작 상세 투표 버튼 상태용 (OPEN일 때만 투표 · 취소)
+  status: 'OPEN' as ContestStatus,
+  // 'YYYY-MM-DD'. UPCOMING일 때 'M월 D일부터 투표할 수 있어요.' 안내
+  startDate: '2026-09-01',
 };
 
 // 지난달 콘테스트 (수상작 화면)
@@ -121,6 +128,7 @@ export const CONTEST_ENTRIES: ContestEntry[] = [
     imageUrls: [entryImage(5)],
     voteCount: 945,
     createdAt: '2026-09-12',
+    isMine: true,
   },
   {
     entryId: 7,

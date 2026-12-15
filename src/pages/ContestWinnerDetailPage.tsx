@@ -1,6 +1,6 @@
 import { useParams } from 'react-router';
 import { ContestEntryDetail } from '../components/ContestEntryDetail';
-import { ContestHeader } from '../components/ContestHeader';
+import { PageHeader } from '../components/PageHeader';
 import {
   CONTEST_CATEGORY_LABEL,
   LAST_CONTEST,
@@ -17,7 +17,7 @@ export function ContestWinnerDetailPage() {
   if (!winner) {
     return (
       <main className={styles.page}>
-        <ContestHeader title="ENTRY DETAIL" backTo="/contests/winners" />
+        <PageHeader title="출품작 상세" backTo="/contests/winners" />
         <p className={styles.status}>작품을 찾을 수 없어요.</p>
       </main>
     );
