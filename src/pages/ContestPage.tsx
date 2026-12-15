@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import {
   cancelContestVote,
   fetchContestEntries,
   fetchCurrentContest,
   getContestVoteError,
+  MY_CONTEST_VOTES_QUERY_KEY,
   voteContestEntry,
   type Contest,
   type ContestEntry,
@@ -14,7 +16,13 @@ import {
 import { ContestEntryCard } from '../components/ContestEntryCard';
 import { ContestHeader } from '../components/ContestHeader';
 import { Spinner } from '../components/Spinner';
-import { CONTEST_CATEGORY_LABEL, formatVotes, type ContestCategory } from '../constants/contests';
+import {
+  CONTEST_CATEGORY_LABEL,
+  CONTEST_MONTHS,
+  formatVotes,
+  type ContestCategory,
+} from '../constants/contests';
+import { daysBetween, kstToday, msUntilKstMidnight } from '../utils/kst';
 import styles from './ContestPage.module.css';
 
 const SORT_OPTIONS: { value: ContestEntrySort; label: string }[] = [
@@ -32,41 +40,8 @@ const CATEGORY_CODE: Record<ContestCategory, ContestEntryCategory> = {
 // 한 번에 받는 출품작 수 / 다시 불러올 때 한 요청에 받는 최대 (서버 최대 100)
 const PAGE_SIZE = 10;
 const MAX_RELOAD_SIZE = 100;
-const DAY_MS = 24 * 60 * 60 * 1000;
-// 한국 시간 (UTC+9, 서머타임 없음)
-const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
-
-// 기기 시간대와 상관없이 한국 시간 기준 오늘 ('YYYY-MM-DD')
-function kstToday(): string {
-  return new Date(Date.now() + KST_OFFSET_MS).toISOString().slice(0, 10);
-}
-
-// 다음 한국 시간 자정까지 남은 시간 (자정 직후에 실행되도록 1초 여유)
-function msUntilKstMidnight(): number {
-  return DAY_MS - ((Date.now() + KST_OFFSET_MS) % DAY_MS) + 1000;
-}
-
-// 'YYYY-MM-DD' 두 날짜 사이 일수
-function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
-}
 // 사진이 깨져서(주소 만료) 다시 불러오는 건 1분에 한 번까지
 const IMAGE_RELOAD_INTERVAL = 60 * 1000;
-
-const MONTHS = [
-  'JANUARY',
-  'FEBRUARY',
-  'MARCH',
-  'APRIL',
-  'MAY',
-  'JUNE',
-  'JULY',
-  'AUGUST',
-  'SEPTEMBER',
-  'OCTOBER',
-  'NOVEMBER',
-  'DECEMBER',
-];
 
 // 예: DECEMBER CONTEST · D-2 / D-DAY / 투표 종료 / 1월 1일 시작 (today: 한국 시간 오늘)
 // 투표는 endDate 당일까지 (다음 날 00:00 KST 마감). 날짜는 화면 표시용이고 투표 버튼은 status로 판단
@@ -79,7 +54,7 @@ function formatContestPeriod({ startDate, endDate, status }: Contest, today: str
     const days = daysBetween(today, endDate);
     period = status === 'CLOSED' || days < 0 ? '투표 종료' : days === 0 ? 'D-DAY' : `D-${days}`;
   }
-  return `${MONTHS[startMonth - 1]} CONTEST · ${period}`;
+  return `${CONTEST_MONTHS[startMonth - 1]} CONTEST · ${period}`;
 }
 
 type ListStatus = 'loading' | 'done' | 'error';
@@ -117,6 +92,7 @@ function EntryList({
   onRecheckContest,
   onToast,
 }: EntryListProps) {
+  const queryClient = useQueryClient();
   const [list, setList] = useState<EntryListState>(INITIAL_LIST);
   // 투표 · 취소 요청 중인 작품 (연속으로 누르지 못하게)
   const [votingIds, setVotingIds] = useState<number[]>([]);
@@ -248,6 +224,8 @@ function EntryList({
         ),
       }));
       onVoted(diff);
+      // 나의 활동 · 콘테스트 투표 내역의 미리보기도 다시 받게 함
+      void queryClient.invalidateQueries({ queryKey: MY_CONTEST_VOTES_QUERY_KEY });
       if (sort === 'POPULAR') reloadLoaded(list.entries.length);
     } catch (error) {
       if (!active.current) return;

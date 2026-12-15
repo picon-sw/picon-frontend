@@ -14,6 +14,22 @@ export const CONTEST_CATEGORY_LABEL: Record<ContestCategory, string> = {
   edit: '편집',
 };
 
+// 회차 이름 앞 영문 월 (예: DECEMBER CONTEST)
+export const CONTEST_MONTHS = [
+  'JANUARY',
+  'FEBRUARY',
+  'MARCH',
+  'APRIL',
+  'MAY',
+  'JUNE',
+  'JULY',
+  'AUGUST',
+  'SEPTEMBER',
+  'OCTOBER',
+  'NOVEMBER',
+  'DECEMBER',
+];
+
 export interface ContestEntry {
   entryId: number;
   category: ContestCategory;

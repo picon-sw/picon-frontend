@@ -1,105 +1,144 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  fetchAllMyContestVotes,
+  type ContestEntryCategory,
+  type MyContestVote,
+} from '../api/contests';
 import heartFilledIcon from '../assets/icons/my/heart-filled.svg';
 import { PageHeader } from '../components/PageHeader';
 import { SegmentTabs } from '../components/SegmentTabs';
-import { DEMO_MY_VOTE_IMAGES } from '../constants/demoImages';
+import { Skeleton, SkeletonGroup } from '../components/Skeleton';
+import { CONTEST_MONTHS, formatVotes, type ContestCategory } from '../constants/contests';
+import { daysBetween, kstToday, toKstDateKey } from '../utils/kst';
 import styles from './MyContestVotesPage.module.css';
-
-type ContestCategory = 'shoot' | 'edit';
-
-interface VotedWork {
-  id: number;
-  title: string;
-  author: string;
-  votes: number;
-  // 카드 아래 오른쪽 안내 (11.20 투표, 1위 수상, 미수상 등)
-  note: string;
-  awarded: boolean;
-  // 백엔드에서 받은 이미지 URL. 없으면 빈 칸으로 표시
-  imageUrl?: string;
-}
-
-interface ContestVoteGroup {
-  id: number;
-  category: ContestCategory;
-  // NOVEMBER CONTEST
-  eyebrow: string;
-  title: string;
-  // 진행 중이면 D-day, 끝났으면 종료
-  status: { label: string; ongoing: boolean };
-  info: string;
-  works: VotedWork[];
-}
-
-// TODO: API 연동 시 교체 (임시 데이터 — Figma 예시, 사진은 시연용)
-const SAMPLE_GROUPS: ContestVoteGroup[] = [
-  {
-    id: 11,
-    category: 'shoot',
-    eyebrow: 'NOVEMBER CONTEST',
-    title: '11월 콘테스트 · 주제 「빛」',
-    status: { label: 'D-8', ongoing: true },
-    info: '남은 투표권 1장 · 결과 발표 12.01',
-    works: [
-      {
-        id: 1,
-        title: '가을 오후의 빛',
-        author: '하린',
-        votes: 128,
-        note: '11.20 투표',
-        awarded: false,
-        imageUrl: DEMO_MY_VOTE_IMAGES[0],
-      },
-      {
-        id: 2,
-        title: '창가의 아침',
-        author: '유나',
-        votes: 96,
-        note: '11.18 투표',
-        awarded: false,
-        imageUrl: DEMO_MY_VOTE_IMAGES[1],
-      },
-    ],
-  },
-  {
-    id: 10,
-    category: 'shoot',
-    eyebrow: 'OCTOBER CONTEST',
-    title: '10월 콘테스트 · 주제 「거리」',
-    status: { label: '종료', ongoing: false },
-    info: '투표 2회 · 내가 투표한 작품 1개 수상',
-    works: [
-      {
-        id: 3,
-        title: '비 오는 골목',
-        author: '지우',
-        votes: 412,
-        note: '1위 수상',
-        awarded: true,
-        imageUrl: DEMO_MY_VOTE_IMAGES[2],
-      },
-      {
-        id: 4,
-        title: '퇴근길',
-        author: '민재',
-        votes: 205,
-        note: '미수상',
-        awarded: false,
-        imageUrl: DEMO_MY_VOTE_IMAGES[3],
-      },
-    ],
-  },
-];
 
 const CATEGORY_TABS: { value: ContestCategory; label: string }[] = [
   { value: 'shoot', label: '촬영 부문' },
   { value: 'edit', label: '편집 부문' },
 ];
 
+const CATEGORY_CODE: Record<ContestCategory, ContestEntryCategory> = {
+  shoot: 'SHOOTING',
+  edit: 'EDITING',
+};
+
+// 사진이 깨져서(주소 만료) 다시 불러오는 건 1분에 한 번까지
+const IMAGE_RELOAD_INTERVAL = 60 * 1000;
+
+interface ContestVoteGroup {
+  contestId: number;
+  // 회차 정보는 그 회차의 첫 작품 값 사용
+  first: MyContestVote;
+  votes: MyContestVote[];
+}
+
+// 회차별로 묶음. 최근에 투표한 회차가 위, 회차 안에서는 최근 투표순 (서버 순서 그대로)
+function groupByContest(votes: MyContestVote[]): ContestVoteGroup[] {
+  const groups = new Map<number, ContestVoteGroup>();
+  for (const vote of votes) {
+    const group = groups.get(vote.contestId);
+    if (group) group.votes.push(vote);
+    else groups.set(vote.contestId, { contestId: vote.contestId, first: vote, votes: [vote] });
+  }
+  return [...groups.values()];
+}
+
+// 'YYYY-MM-DD' → 'MM.DD'
+function shortDate(key: string): string {
+  const [, month, day] = key.split('-');
+  return `${month}.${day}`;
+}
+
+// 진행 중이면 D-day, 시작 전 · 끝났으면 상태 (투표 가능 여부는 서버 상태 기준)
+function statusLabel({ contestStatus, endDate }: MyContestVote, today: string) {
+  if (contestStatus === 'UPCOMING') return { label: '시작 전', ongoing: false };
+  if (contestStatus === 'CLOSED') return { label: '종료', ongoing: false };
+  const days = daysBetween(today, endDate);
+  return { label: days <= 0 ? 'D-DAY' : `D-${days}`, ongoing: true };
+}
+
+interface VoteImageProps {
+  imageUrl: string | null;
+  onError: () => void;
+}
+
+// 사진이 없거나 못 불러오면 회색 빈 칸 (주소 만료면 목록을 다시 받아 새 주소로 교체)
+function VoteImage({ imageUrl, onError }: VoteImageProps) {
+  const [failed, setFailed] = useState(false);
+  if (!imageUrl || failed) return null;
+  return (
+    <img
+      className={styles.image}
+      src={imageUrl}
+      alt=""
+      onError={() => {
+        setFailed(true);
+        onError();
+      }}
+    />
+  );
+}
+
+// 불러오는 동안: 회차 제목 + 작품 카드 2개 자리
+function VotesSkeleton() {
+  return (
+    <SkeletonGroup label="투표 내역을 불러오는 중" className={styles.group}>
+      <Skeleton width={90} height={12} />
+      <Skeleton width="60%" height={18} />
+      <div className={styles.grid}>
+        {Array.from({ length: 2 }, (_, index) => (
+          <Skeleton key={index} radius={12} className={styles.skeletonImage} />
+        ))}
+      </div>
+    </SkeletonGroup>
+  );
+}
+
 // 콘테스트 투표 내역 (나의 활동 → 콘테스트 투표 내역)
 export function MyContestVotesPage() {
   const [category, setCategory] = useState<ContestCategory>('shoot');
-  const groups = SAMPLE_GROUPS.filter((group) => group.category === category);
+  const [votes, setVotes] = useState<MyContestVote[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  // 1 증가하면 다시 조회 (다시 시도 · 사진 주소 만료)
+  const [loadCount, setLoadCount] = useState(0);
+  const lastLoadedAt = useRef(0);
+  const [today] = useState(kstToday);
+
+  useEffect(() => {
+    let ignore = false;
+    fetchAllMyContestVotes()
+      .then((result) => {
+        if (ignore) return;
+        lastLoadedAt.current = Date.now();
+        setVotes(result);
+        setLoadError(false);
+      })
+      .catch(() => {
+        if (!ignore) setLoadError(true);
+      })
+      .finally(() => {
+        if (!ignore) setLoading(false);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [loadCount]);
+
+  const retry = () => {
+    setLoadError(false);
+    setLoading(true);
+    setLoadCount((prev) => prev + 1);
+  };
+
+  // 사진 주소가 만료됐을 수 있어 목록을 다시 받음 (보이는 목록은 그대로 두고 조용히)
+  const reloadImages = () => {
+    if (loading || Date.now() - lastLoadedAt.current < IMAGE_RELOAD_INTERVAL) return;
+    lastLoadedAt.current = Date.now();
+    setLoadCount((prev) => prev + 1);
+  };
+
+  const groups = groupByContest(votes.filter((vote) => vote.category === CATEGORY_CODE[category]));
 
   return (
     <main className={styles.page}>
@@ -111,39 +150,59 @@ export function MyContestVotesPage() {
         label="콘테스트 부문"
       />
 
-      {groups.length > 0 ? (
-        groups.map(({ id, eyebrow, title, status, info, works }) => (
-          <section key={id} className={styles.group} aria-label={title}>
-            <p className={styles.eyebrow}>{eyebrow}</p>
-            <div className={styles.titleRow}>
-              <h2 className={styles.groupTitle}>{title}</h2>
-              <span className={status.ongoing ? styles.statusOngoing : styles.statusEnded}>
-                {status.label}
-              </span>
-            </div>
-            <p className={styles.info}>{info}</p>
+      {loading ? (
+        <VotesSkeleton />
+      ) : groups.length > 0 ? (
+        groups.map(({ contestId, first, votes: groupVotes }) => {
+          const status = statusLabel(first, today);
+          const month = Number(first.startDate.split('-')[1]);
+          return (
+            <section key={contestId} className={styles.group} aria-label={first.contestTitle}>
+              <p className={styles.eyebrow}>{CONTEST_MONTHS[month - 1]} CONTEST</p>
+              <div className={styles.titleRow}>
+                <h2 className={styles.groupTitle}>{first.contestTitle}</h2>
+                <span className={status.ongoing ? styles.statusOngoing : styles.statusEnded}>
+                  {status.label}
+                </span>
+              </div>
+              <p className={styles.info}>
+                {shortDate(first.startDate)} ~ {shortDate(first.endDate)}
+              </p>
 
-            <ul className={styles.grid}>
-              {works.map((work) => (
-                <li key={work.id} className={styles.work}>
-                  <div className={styles.imageWrap}>
-                    {work.imageUrl && <img className={styles.image} src={work.imageUrl} alt="" />}
-                    <span className={work.awarded ? styles.badgeAwarded : styles.badgeVoted}>
-                      {work.awarded ? '수상작' : '투표 완료'}
-                    </span>
-                  </div>
-                  <p className={styles.workTitle}>{work.title}</p>
-                  <p className={styles.author}>by {work.author}</p>
-                  <p className={styles.votes}>
-                    <img src={heartFilledIcon} alt="" />
-                    <strong>{work.votes}표</strong>
-                    <span>· {work.note}</span>
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))
+              <ul className={styles.grid}>
+                {groupVotes.map((vote) => (
+                  <li key={vote.entryId} className={styles.work}>
+                    <div className={styles.imageWrap}>
+                      {/* 주소가 바뀌면(재조회) 실패 표시를 처음부터 다시 */}
+                      <VoteImage
+                        key={vote.imageUrl ?? ''}
+                        imageUrl={vote.imageUrl}
+                        onError={reloadImages}
+                      />
+                      <span className={styles.badgeVoted}>투표 완료</span>
+                    </div>
+                    <p className={styles.workTitle}>{vote.title}</p>
+                    <p className={styles.author}>
+                      {vote.authorName ? `by ${vote.authorName}` : '알 수 없는 작가'}
+                    </p>
+                    <p className={styles.votes}>
+                      <img src={heartFilledIcon} alt="" />
+                      <strong>{formatVotes(vote.voteCount)}</strong>
+                      <span>· {shortDate(toKstDateKey(vote.votedAt))} 투표</span>
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })
+      ) : loadError ? (
+        <div className={styles.empty} role="alert">
+          <p>투표 내역을 불러오지 못했어요.</p>
+          <button type="button" className={styles.retryButton} onClick={retry}>
+            다시 시도
+          </button>
+        </div>
       ) : (
         <p className={styles.empty}>투표한 작품이 없어요.</p>
       )}
