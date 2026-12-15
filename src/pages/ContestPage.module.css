@@ -127,53 +127,86 @@
   list-style: none;
 }
 
-/* 지난달 수상작 보기: 목록을 내리는 동안 하단바 위에 떠 있음 */
-.winners {
-  position: sticky;
-  bottom: calc(72px + 31px + env(safe-area-inset-bottom));
-  display: flex;
+/* 사진이 없을 때 배너 (흰 글씨가 보이도록 어두운 배경) */
+.bannerEmpty {
+  background: linear-gradient(135deg, #4a5a63, #23292d);
+}
+
+/* 카드 사진 위 투표 버튼 (♡ 투표 / ♥ 완료) */
+.voteButton {
+  display: inline-flex;
   align-items: center;
-  gap: 9px;
-  height: 68px;
-  margin-top: 24px;
-  padding: 0 15px 0 8px;
-  border-radius: 15px;
-  background: #ebebeb;
-  color: #0b0b0b;
-  text-decoration: none;
-}
-
-.winnersIcon {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 50px;
-  height: 50px;
-  border-radius: 10px;
-  background: #fff;
-}
-
-.winnersText {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.winnersLabel {
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 11px;
-  color: #8f8f8f;
-}
-
-.winnersTitle {
+  gap: 3px;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.92);
+  font: inherit;
   font-size: 11px;
-  font-weight: 500;
-  line-height: 13px;
+  font-weight: 700;
+  color: #6daed0;
+  cursor: pointer;
 }
 
-.winnersChevron {
-  flex-shrink: 0;
+.voted {
+  background: #70b9df;
+  color: #fff;
+}
+
+.voteButton:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* 불러오는 중 · 빈 목록 · 오류 */
+.loading {
+  display: flex;
+  justify-content: center;
+  padding: 32px 0;
+}
+
+.status {
+  margin: 40px 0 0;
+  font-size: 13px;
+  color: #8f8f8f;
+  text-align: center;
+}
+
+.status p {
+  margin: 0;
+}
+
+.retryButton {
+  height: 36px;
+  margin-top: 12px;
+  padding: 0 16px;
+  border: 1px solid #d9d9d9;
+  border-radius: 15px;
+  background-color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #777879;
+  cursor: pointer;
+}
+
+/* 화면에 보이면 다음 페이지를 불러오는 표시 지점 */
+.moreTrigger {
+  height: 1px;
+}
+
+.toast {
+  position: fixed;
+  right: 20px;
+  bottom: calc(100px + env(safe-area-inset-bottom));
+  left: 20px;
+  z-index: 110;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background-color: rgba(0, 0, 0, 0.8);
+  font-size: 13px;
+  color: #fff;
+  text-align: center;
 }
