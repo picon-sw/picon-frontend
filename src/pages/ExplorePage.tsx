@@ -13,7 +13,8 @@ const TABS: { value: ExploreSpecialty; label: string }[] = [
 ];
 
 // 한 번에 불러오는 이미지 수 (서버 최댓값 100)
-const PAGE_SIZE = 20;
+// 카드마다 작품 · 프로필 사진 2장이라, 한꺼번에 몰리지 않게 10개씩
+const PAGE_SIZE = 10;
 // 처음 불러올 때 채워 둘 사진 칸 수 (첫 화면을 채울 만큼)
 const SKELETON_COUNT = 6;
 
@@ -28,18 +29,29 @@ function PortfolioCard({ image }: PortfolioCardProps) {
   // Pre-signed URL이 만료되는 등 사진을 못 불러오면 빈 칸으로 표시
   const [imageFailed, setImageFailed] = useState(false);
   const showImage = !imageFailed;
+  // 사진이 오기 전에는 회색 칸 + 회색 이름 (흰 이름이 안 보여서)
+  const [imageLoaded, setImageLoaded] = useState(false);
   // 프로필 사진이 없거나(null) 못 불러오면 빈 동그라미
   const [profileFailed, setProfileFailed] = useState(false);
   const showProfile = expertProfileImageUrl !== null && !profileFailed;
 
   return (
-    <li className={showImage ? styles.card : `${styles.card} ${styles.cardEmpty}`}>
+    <li
+      className={
+        !showImage
+          ? `${styles.card} ${styles.cardEmpty}`
+          : imageLoaded
+            ? styles.card
+            : `${styles.card} ${styles.cardLoading}`
+      }
+    >
       {showImage && (
         <img
           className={styles.cardImage}
           src={imageUrl}
           alt=""
           loading="lazy"
+          onLoad={() => setImageLoaded(true)}
           onError={() => setImageFailed(true)}
         />
       )}
