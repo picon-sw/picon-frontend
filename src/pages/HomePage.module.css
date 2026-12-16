@@ -311,15 +311,8 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  /* 버튼 기본 모양 없애기 (예전 링크 카드와 같은 모양) */
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  text-align: left;
   color: #222;
   text-decoration: none;
-  cursor: pointer;
 }
 
 .photographerImage {
@@ -362,6 +355,49 @@
   font-size: 15px;
 }
 
+/* 리뷰가 없는 전문가 */
+.newExpert {
+  margin-top: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #8e8e8e;
+}
+
+/* 불러오는 중 카드의 분야 줄 */
+.skeletonLine {
+  margin-top: 6px;
+}
+
+/* 추천 실패 · 빈 목록 */
+.recommendStatus {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 24px 0;
+  font-size: 13px;
+  color: #8f8f8f;
+  text-align: center;
+}
+
+.recommendStatus p {
+  margin: 0;
+}
+
+.retryButton {
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid #d9d9d9;
+  border-radius: 15px;
+  background-color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: #777879;
+  cursor: pointer;
+}
+
 @media (max-width: 480px) {
   .heroTitle {
     font-size: 21px;
@@ -394,20 +430,4 @@
   .photographerCard {
     flex: 0 0 142px;
   }
-}
-
-/* 준비 중 안내 (마이페이지 안내 문구와 같은 모양) */
-.toast {
-  position: fixed;
-  right: 20px;
-  bottom: calc(72px + 12px + env(safe-area-inset-bottom));
-  left: 20px;
-  z-index: 110;
-  margin: 0;
-  padding: 12px 16px;
-  border-radius: 10px;
-  background-color: rgba(0, 0, 0, 0.8);
-  font-size: 13px;
-  color: #fff;
-  text-align: center;
 }
