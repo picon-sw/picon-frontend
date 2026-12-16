@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import starsIcon from '../assets/icons/home/stars.svg';
 import {
@@ -61,9 +61,20 @@ const photographers: {
   },
 ];
 
+// 취향 맞춤 전문가는 아직 시연용 데이터라 실제 프로필이 없음 → 누르면 안내만
+const NOT_READY_MESSAGE = '준비 중인 기능이에요.';
+
 export function HomePage() {
   const [bannerIndex, setBannerIndex] = useState(0);
   const banner = banners[bannerIndex];
+  const [toast, setToast] = useState<string | null>(null);
+
+  // 안내 문구는 2초 뒤 사라짐
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   return (
     <main className={styles.home}>
@@ -191,10 +202,11 @@ export function HomePage() {
 
         <div className={styles.photographerList}>
           {photographers.map((photographer) => (
-            <Link
+            <button
               key={photographer.id}
-              to={`/explore/photographers/${photographer.id}`}
+              type="button"
               className={styles.photographerCard}
+              onClick={() => setToast(NOT_READY_MESSAGE)}
             >
               <div className={styles.photographerImage}>
                 {photographer.imageUrl && <img src={photographer.imageUrl} alt="" />}
@@ -208,10 +220,16 @@ export function HomePage() {
                 <span aria-hidden="true">★</span>
                 {photographer.rating}
               </span>
-            </Link>
+            </button>
           ))}
         </div>
       </section>
+
+      {toast && (
+        <p className={styles.toast} role="status">
+          {toast}
+        </p>
+      )}
     </main>
   );
 }
