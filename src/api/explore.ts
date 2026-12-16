@@ -125,6 +125,19 @@ export async function fetchExperts(query: ExpertSearchQuery) {
   return data.result;
 }
 
+// ---- 취향 맞춤 전문가 추천 (홈) ----
+
+export const RECOMMENDED_EXPERTS_QUERY_KEY = ['experts', 'recommendations'];
+
+// 온보딩에서 고른 필요한 도움(촬영 · 편집 · 둘 다)에 맞는 전문가를 평점순으로 (size 1~20, 없으면 [])
+export async function fetchRecommendedExperts(size: number) {
+  const { data } = await client.get<ApiResponse<ExpertSummary[]>>('/experts/recommendations', {
+    params: { size },
+  });
+  if (!data.result) throw new Error('추천 전문가 응답이 비어 있습니다.');
+  return data.result;
+}
+
 // ---- 전문가 상세 정보 (작가 프로필) ----
 
 export interface ExpertDetail {

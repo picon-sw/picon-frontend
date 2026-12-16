@@ -88,13 +88,6 @@ export const DEMO_HOME_BANNER_IMAGES = {
   contestWinner: home5, // CONTEST WINNER
 };
 
-// 홈 화면 취향 맞춤 전문가 카드 사진
-export const DEMO_HOME_PHOTOGRAPHER_IMAGES = {
-  seoha: home2, // 서하 작가
-  yunseul: home3, // 윤슬 작가
-  moodFilm: home4, // 무드필름
-};
-
 // 마이페이지 내 프로필 사진 (치로)
 export const DEMO_MY_PROFILE_IMAGE = mypage;
 

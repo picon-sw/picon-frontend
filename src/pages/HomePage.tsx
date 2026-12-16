@@ -1,11 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router';
-import starsIcon from '../assets/icons/home/stars.svg';
 import {
-  DEMO_CONTEST_IMAGE,
-  DEMO_HOME_BANNER_IMAGES,
-  DEMO_HOME_PHOTOGRAPHER_IMAGES,
-} from '../constants/demoImages';
+  fetchRecommendedExperts,
+  RECOMMENDED_EXPERTS_QUERY_KEY,
+  SPECIALTY_LABEL,
+  type ExpertSummary,
+} from '../api/explore';
+import starsIcon from '../assets/icons/home/stars.svg';
+import { Skeleton, SkeletonGroup } from '../components/Skeleton';
+import { DEMO_CONTEST_IMAGE, DEMO_HOME_BANNER_IMAGES } from '../constants/demoImages';
 import styles from './HomePage.module.css';
 
 // TODO: API 연동 시 실제 데이터로 교체
@@ -27,54 +32,131 @@ const banners: { label: string; title: string; link: string; imageUrl?: string }
   },
 ];
 
-// imageUrl이 없으면 기본 배경색으로 표시
-const photographers: {
-  id: number;
-  name: string;
-  category: string;
-  rating: string;
-  imageUrl?: string;
-}[] = [
-  {
-    id: 1,
-    name: '서하 작가',
-    category: '인물 · 필름',
-    rating: '4.7',
-    // TODO: 시연용 사진 (API 연동 시 삭제)
-    imageUrl: DEMO_HOME_PHOTOGRAPHER_IMAGES.seoha,
-  },
-  {
-    id: 2,
-    name: '윤슬 작가',
-    category: '자연광 · 필름',
-    rating: '4.6',
-    // TODO: 시연용 사진 (API 연동 시 삭제)
-    imageUrl: DEMO_HOME_PHOTOGRAPHER_IMAGES.yunseul,
-  },
-  {
-    id: 3,
-    name: '무드 필름',
-    category: '풍경 · 필름',
-    rating: '4.3',
-    // TODO: 시연용 사진 (API 연동 시 삭제)
-    imageUrl: DEMO_HOME_PHOTOGRAPHER_IMAGES.moodFilm,
-  },
-];
+// 취향 맞춤 전문가 수 (Figma 카드 3개)
+const RECOMMEND_SIZE = 3;
+// 사진 주소(10분 유효)가 만료돼 깨지면 추천을 다시 받음. 계속 반복되지 않게 1분에 한 번까지
+const IMAGE_REFETCH_INTERVAL = 60 * 1000;
 
-// 취향 맞춤 전문가는 아직 시연용 데이터라 실제 프로필이 없음 → 누르면 안내만
-const NOT_READY_MESSAGE = '준비 중인 기능이에요.';
+// 403 ONBOARDING_REQUIRED: 온보딩 · 개인정보 동의 전이라 추천 대상이 아님 (다시 요청해도 같음)
+function isOnboardingRequired(error: unknown) {
+  return isAxiosError(error) && error.response?.status === 403;
+}
+
+// 카드의 분야: 등록한 사진 스타일 앞의 2개 → 없으면 촬영 · 편집
+function expertCategory({ photoStyles, specialties }: ExpertSummary) {
+  const styleNames = (photoStyles ?? []).slice(0, 2).map((style) => style.name);
+  if (styleNames.length > 0) return styleNames.join(' · ');
+  return specialties.map((specialty) => SPECIALTY_LABEL[specialty.name]).join(' · ');
+}
+
+interface RecommendCardProps {
+  expert: ExpertSummary;
+  onImageError: () => void;
+}
+
+function RecommendCard({ expert, onImageError }: RecommendCardProps) {
+  const { expertId, nickname, representativeImage, rating, reviewCount } = expert;
+  // 사진이 없거나 못 불러오면 기본 배경색
+  const [imageFailed, setImageFailed] = useState(false);
+  const category = expertCategory(expert);
+
+  return (
+    <Link to={`/explore/photographers/${expertId}`} className={styles.photographerCard}>
+      <div className={styles.photographerImage}>
+        {representativeImage && !imageFailed && (
+          <img
+            src={representativeImage}
+            alt=""
+            onError={() => {
+              setImageFailed(true);
+              onImageError();
+            }}
+          />
+        )}
+      </div>
+
+      <strong>{nickname}</strong>
+
+      {category && <span className={styles.photographerCategory}>{category}</span>}
+
+      {/* 리뷰가 없으면 평점 0 대신 새 전문가 */}
+      {reviewCount > 0 ? (
+        <span className={styles.rating} aria-label={`평점 ${rating.toFixed(1)}`}>
+          <span aria-hidden="true">★</span>
+          {rating.toFixed(1)}
+        </span>
+      ) : (
+        <span className={styles.newExpert}>새 전문가</span>
+      )}
+    </Link>
+  );
+}
+
+function RecommendList() {
+  const query = useQuery({
+    queryKey: [...RECOMMENDED_EXPERTS_QUERY_KEY, RECOMMEND_SIZE],
+    queryFn: () => fetchRecommendedExperts(RECOMMEND_SIZE),
+    // 403은 다시 요청해도 같아서 바로 안내
+    retry: (failureCount, error) => !isOnboardingRequired(error) && failureCount < 3,
+  });
+
+  const lastImageRefetch = useRef(0);
+  const refetchForImage = () => {
+    const now = Date.now();
+    if (now - lastImageRefetch.current < IMAGE_REFETCH_INTERVAL) return;
+    lastImageRefetch.current = now;
+    void query.refetch();
+  };
+
+  if (query.isPending) {
+    return (
+      <SkeletonGroup label="추천 전문가를 불러오는 중" className={styles.photographerList}>
+        {Array.from({ length: RECOMMEND_SIZE }, (_, index) => (
+          <div key={index} className={styles.photographerCard}>
+            <Skeleton className={styles.photographerImage} />
+            <Skeleton width="70%" height={14} radius={4} />
+            <Skeleton width="50%" height={11} radius={4} className={styles.skeletonLine} />
+          </div>
+        ))}
+      </SkeletonGroup>
+    );
+  }
+
+  // 추천 결과가 없거나(빈 배열) 온보딩 전(403)이면 안내 문구
+  if (
+    (query.isError && isOnboardingRequired(query.error)) ||
+    (query.isSuccess && query.data.length === 0)
+  ) {
+    return <p className={styles.recommendStatus}>아직 추천할 전문가가 없어요.</p>;
+  }
+
+  if (query.isError) {
+    return (
+      <div className={styles.recommendStatus} role="alert">
+        <p>추천을 불러오지 못했어요.</p>
+        <button type="button" className={styles.retryButton} onClick={() => void query.refetch()}>
+          다시 시도
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.photographerList}>
+      {query.data.map((expert) => (
+        <RecommendCard
+          key={`${expert.expertId}-${expert.representativeImage ?? ''}`}
+          expert={expert}
+          onImageError={refetchForImage}
+        />
+      ))}
+    </div>
+  );
+}
 
 export function HomePage() {
   const [bannerIndex, setBannerIndex] = useState(0);
   const banner = banners[bannerIndex];
-  const [toast, setToast] = useState<string | null>(null);
-
-  // 안내 문구는 2초 뒤 사라짐
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 2000);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   return (
     <main className={styles.home}>
@@ -200,36 +282,8 @@ export function HomePage() {
           </Link>
         </div>
 
-        <div className={styles.photographerList}>
-          {photographers.map((photographer) => (
-            <button
-              key={photographer.id}
-              type="button"
-              className={styles.photographerCard}
-              onClick={() => setToast(NOT_READY_MESSAGE)}
-            >
-              <div className={styles.photographerImage}>
-                {photographer.imageUrl && <img src={photographer.imageUrl} alt="" />}
-              </div>
-
-              <strong>{photographer.name}</strong>
-
-              <span className={styles.photographerCategory}>{photographer.category}</span>
-
-              <span className={styles.rating}>
-                <span aria-hidden="true">★</span>
-                {photographer.rating}
-              </span>
-            </button>
-          ))}
-        </div>
+        <RecommendList />
       </section>
-
-      {toast && (
-        <p className={styles.toast} role="status">
-          {toast}
-        </p>
-      )}
     </main>
   );
 }
